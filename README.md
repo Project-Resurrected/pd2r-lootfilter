@@ -30,7 +30,11 @@ The first regenerates the item data from the mod tables, the second checks the c
 ## Limits
 
 - Pyre matches a base, rarity and tier, so uniques sharing a base share one toggle.
-- Stat and item level conditions are not offered.
+- In **My picks**, add an item, choose a property, enter a name or ID and a comparison, then select **Add condition**. All conditions on that pick must match. Use separate picks for alternatives. The first match wins.
+- Single-skill bonuses (107) include staffmods. Pyre cannot identify their source. Non-class skills (97), class skills (83), skill tabs (188) and all skills (127) are distinct. Select an explicit ID for ambiguous names. Tab numbers are runtime layers from the class and tree, not affix table indexes.
+- **Other stat** uses the mod's stat names and raw values with an optional numeric layer. In **Simulate & test**, set the item level and rolls on a selected item. Unidentified magic or better gear skips stat rules. Imported rules are preserved, but the preview does not interpret every external alias or continued rule.
+- Each preset keeps +3 selected skills and Amazon attack tabs. +2 gets quieter and hides from Ultra strict. Four-socket ethereal elite spears and polearms stay highlighted for Infinity and Insight. Four-socket Flails for Heart of the Oak drop out at Ultra strict.
+- A hand-edited export with stale settings reopens as kept rules. Files exceeding 2,900 kept rules or with unsupported metadata are refused to protect the original.
 
 ## Credits
 

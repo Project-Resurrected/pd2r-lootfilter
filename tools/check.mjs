@@ -9,7 +9,7 @@ const data = JSON.parse(readFileSync(new URL('../data/pd2r-items.json', import.m
 const catalog = buildCatalog(data);
 const known = code => code in data.misc || code in data.bases;
 const SHAPES = ['circle', 'square', 'diamond', 'triangle', 'triangleDown', 'star', 'spark', 'kite', 'hexagon', 'cross', 'chevron', 'bullseye'];
-const CONDITIONS = new Set(['code', 'baseName', 'itemType', 'tier', 'rarity', 'quantity', 'itemLevel', 'sockets', 'ethereal', 'identified', 'sellPrice']);
+const CONDITIONS = new Set(['code', 'baseName', 'itemType', 'tier', 'rarity', 'quantity', 'itemLevel', 'sockets', 'ethereal', 'identified', 'sellPrice', 'stats']);
 const BLOCK = new Set(['ruleName', 'conditions', 'continue', 'name', 'tooltip', 'dropSound', 'minimapIcon']);
 const RGBA = /^RGBA\(\d{1,3}, \d{1,3}, \d{1,3}, (0|1|0?\.\d+)\)$/;
 const list = v => (Array.isArray(v) ? v : [v]);
@@ -203,6 +203,36 @@ for (const [level] of LEVELS.entries()) {
       assert(at(n, true), `ethereal ${code} with ${n} sockets hides at level ${level}`);
     }
   }
+}
+
+// Skill layers, visibility and first-match priority on every exported preset.
+assert.equal(data.skills[438][0], 'Lightning Sentry');
+assert.equal(data.stats[107], 'item_singleskill');
+assert.equal(data.tabs[48], 'Assassin - Traps');
+for (const [level] of LEVELS.entries()) {
+  const filter = compile(catalog, { ...base, level });
+  const roll = (id, layer, value, rarity = 'normal', identified = false, code = 'bwn') =>
+    sim(filter, { code, rarity, identified, stats: [{ id, layer, value }] });
+  assert.match(roll(107, 84, 3).rule.ruleName, /Skill rolls/);
+  assert.doesNotMatch(roll(107, 84, 1).rule.ruleName, /Skill rolls/);
+  assert.equal(roll(107, 84, 2).visible, level < 5);
+  assert.doesNotMatch(roll(97, 84, 3).rule.ruleName, /Skill rolls/);
+  for (const [id, layer, value] of [[83, 2, 2], [188, 17, 3], [127, 0, 2]]) {
+    assert.match(roll(id, layer, value, 'magic', true).rule.ruleName, /Identified skill/);
+    assert.deepEqual(roll(id, layer, value, 'magic'), roll(id, layer, 0, 'magic'));
+  }
+  assert.match(sim(filter, { code: '7s8', rarity: 'normal', sockets: 4, ethereal: true }).rule.ruleName, /Infinity/);
+  assert.equal(sim(filter, { code: 'fla', rarity: 'normal', sockets: 4 }).visible, level < 5);
+}
+for (const [stat, layer] of [[107, 84], [83, 0], [188, 48]]) {
+  const tests = [{ field: 'stats', stat, layer, op: 'gte', value: 2 }, { field: 'itemLevel', op: 'gte', value: 40 }];
+  const filter = compile(catalog, { ...base, level: 6, picks: [{ code: 'bwn', label: 'Bone Wand', tier: 'A', tests }] });
+  const hit = (n, itemLevel, identified) => sim(filter, { code: 'bwn', rarity: 'magic', identified, itemLevel,
+    stats: [{ id: stat, layer: n, value: 2 }] }).index === 0;
+  assert(hit(layer, 40, true));
+  assert(!hit(layer + 1, 40, true));
+  assert(!hit(layer, 39, true));
+  assert(!hit(layer, 40, false));
 }
 
 // Worst case the app allows (200 picks, 2900 kept rules, every rarity and every item looked) stays under Pyre's 4096 rules.

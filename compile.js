@@ -154,6 +154,12 @@ export function pickConditions(pick) {
   if (pick.rarity) conditions.rarity = pick.rarity;
   if (pick.ethereal) conditions.ethereal = true;
   if (pick.sockets) conditions.sockets = { gte: pick.sockets };
+  for (const { field, op, value, stat, layer } of pick.tests ?? []) {
+    if (field === 'stats') {
+      (conditions.stats ??= []).push({ stat, ...(layer == null ? {} : { param: layer }), [op]: value });
+    } else if (field === 'identified') conditions.identified = value;
+    else (conditions[field] ??= {})[op] = value;
+  }
   return conditions;
 }
 
@@ -207,7 +213,7 @@ export function compile(catalog, state) {
     flush();
   }
 
-  const filter = { version: 3, rules };
+  const filter = { ...state.extra, version: 3, rules };
   if (state.name?.trim()) return { name: state.name.trim(), ...filter };
   return filter;
 }
@@ -229,11 +235,53 @@ function typesOf(code, data) {
 
 const list = v => (Array.isArray(v) ? v : [v]);
 const num = (test, value) => Boolean(test) && typeof test === 'object' && Object.entries(test).every(([op, n]) =>
-  op === 'eq' ? value === n : op === 'gt' ? value > n : op === 'gte' ? value >= n : op === 'lt' ? value < n : op === 'lte' ? value <= n : true);
+  op === 'eq' ? value === n : op === 'gt' ? value > n : op === 'gte' ? value >= n : op === 'lt' ? value < n : op === 'lte' || op === 'max' ? value <= n : op === 'min' && value >= n);
+
+function statMatches(spec, facts, data) {
+  const { id, stat = id, param, layer, skill, tab, value, class: cls, ...bounds } = spec;
+  const compare = n => num(value ?? bounds, n);
+  const read = id => facts.find(f => f.id === id && !f.layer)?.value ?? 0;
+  const res = [39, 41, 43, 45].map(read);
+  switch (String(stat).toLowerCase()) {
+    case 'allresist': case 'allres': return compare(Math.min(...res));
+    case 'anyresist': case 'anyres': return compare(Math.max(...res));
+    case 'totalresist': case 'totalres': return compare(res.reduce((a, b) => a + b));
+    case 'enhanceddamage': case 'ed': return compare(Math.max(read(17), read(18)));
+  }
+  const key = typeof stat === 'number' ? stat : Number(Object.keys(data.stats).find(k => data.stats[k] === stat));
+  if (!Number.isInteger(key)) return false;
+  const rows = facts.filter(f => f.id === key);
+  const layers = param ?? layer ?? skill ?? tab ?? cls;
+  if (layers == null) return rows.length ? rows.some(f => compare(f.value)) : compare(0);
+  return list(layers).some(l => {
+    let index = Number(l);
+    if (typeof l === 'string' && !Number.isInteger(index)) {
+      const norm = s => s.toLowerCase().replace(/[^a-z0-9]/g, '');
+      const catalog = key === 83 ? data.classes : key === 188 ? data.tabs : data.skills;
+      index = Number(Object.keys(catalog).find(k => {
+        const name = key === 83 || key === 188 ? catalog[k] : catalog[k][1];
+        return norm(name) === norm(l) || (key === 83 && norm(name).slice(0, 3) === norm(l));
+      }));
+    }
+    return Number.isInteger(index) && compare(rows.find(f => (f.layer ?? 0) === index)?.value ?? 0);
+  });
+}
+
+function statsMatch(want, item, data) {
+  if (!item.identified && !['inferior', 'normal', 'superior'].includes(item.rarity) && item.code !== 'gld') return false;
+  if (!want) return false;
+  const tests = Array.isArray(want) ? want : Object.entries(want).map(([stat, test]) =>
+    typeof test === 'boolean' ? (test ? { stat, gte: 1 } : { stat, eq: 0 }) : { stat, ...test });
+  return tests.every(test => test && statMatches(test, item.stats ?? [], data));
+}
 
 export function matches(conditions, item, data) {
   const base = data.bases[item.code];
   for (const [key, want] of Object.entries(conditions)) {
+    if (key === 'stats' && !statsMatch(want, item, data)) return false;
+    if (key === 'identified' && Boolean(item.identified) !== want) return false;
+    if (key === 'baseName' && !list(want).includes(base?.n)) return false;
+    if (['itemLevel', 'sellPrice'].includes(key) && !num(want, item[key])) return false;
     if (key === 'code' && !list(want).includes(item.code)) return false;
     if (key === 'itemType') { const types = typesOf(item.code, data); if (!list(want).some(t => types.has(t))) return false; }
     if (key === 'rarity' && !list(want).includes(item.rarity)) return false;
