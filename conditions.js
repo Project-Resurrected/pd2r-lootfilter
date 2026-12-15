@@ -1,12 +1,22 @@
-﻿// Numeric layers keep similarly named skills and different classes' tabs separate.
+// Numeric layers keep similarly named skills and different classes' tabs separate.
+const ranges = {
+  itemLevel: [1, 99], quantity: [0, 4294967295], sellPrice: [0, 4294967295],
+  stats: [-2147483648, 2147483647],
+};
+const within = (value, min, max) => Number.isInteger(value) && value >= min && value <= max;
+
 export function validate(test) {
   const { field, stat, layer, op, value } = test;
-  if (field === 'identified' && typeof value === 'boolean') return test;
-  if (!Object.hasOwn(ops, op) || !Number.isInteger(value)) throw Error('Invalid comparison.');
-  if (['itemLevel', 'quantity', 'sellPrice'].includes(field)) return test;
-  if (field !== 'stats' || !(Number.isInteger(stat) || ['allResist', 'anyResist', 'totalResist', 'enhancedDamage'].includes(stat))
-      || (layer != null && !Number.isInteger(layer))) throw Error('Invalid stat condition.');
-  return test;
+  if (field === 'identified' && typeof value === 'boolean') return { field, value };
+  if (!Object.hasOwn(ranges, field) || !Object.hasOwn(ops, op)) throw Error('Invalid comparison.');
+  const [min, max] = ranges[field];
+  if (!within(value, min, max)) throw Error(`Enter a whole number from ${min} to ${max}.`);
+  if (field !== 'stats') return { field, op, value };
+  const synthetic = ['allResist', 'anyResist', 'totalResist', 'enhancedDamage'].includes(stat);
+  if (!(synthetic || within(stat, 0, 1023)) || (layer != null && (synthetic || !within(layer, 0, 65535)))) {
+    throw Error('Invalid stat or layer.');
+  }
+  return { field, stat, layer, op, value };
 }
 
 const fields = {
@@ -47,11 +57,8 @@ export function readTest(el, data) {
   const op = el.querySelector('[data-op]')?.value ?? 'eq';
   const raw = el.querySelector('[data-value]').value;
   if (kind === 'identified') return { field: kind, value: raw === 'Yes' };
-  const value = Number(raw);
-  const simple = ['itemLevel', 'quantity', 'sellPrice'].includes(kind);
-  const [min, max] = kind === 'itemLevel' ? [1, 99] : simple ? [0, 4294967295] : [-2147483648, 2147483647];
-  if (!raw || !Number.isInteger(value) || value < min || value > max) throw Error(`Enter a whole number from ${min} to ${max}.`);
-  if (simple) return { field: kind, op, value };
+  const value = raw === '' ? NaN : Number(raw);
+  if (Object.hasOwn(ranges, kind) && kind !== 'stats') return validate({ field: kind, op, value });
   const catalog = names(kind, data);
   let stat = Number(kind) || kind, layer;
   if (catalog) {
@@ -69,7 +76,7 @@ export function readTest(el, data) {
       if (input.value) layer = Number(input.value);
     } else layer = Number(hits[0][0]);
   }
-  return { field: 'stats', stat, layer, op, value };
+  return validate({ field: 'stats', stat, layer, op, value });
 }
 
 export function describe({ field, stat, layer, op, value }, data) {
@@ -78,7 +85,8 @@ export function describe({ field, stat, layer, op, value }, data) {
   return [name + detail, ops[op] ?? '=', value].join(' ');
 }
 
-export function append(tests, test) {
+export function append(tests, input) {
+  const test = validate(input);
   if (test.field === 'stats') {
     if (tests.filter(t => t.field === 'stats').length >= 32) throw Error('Pyre supports 32 stat checks per rule.');
   } else if (tests.some(t => t.field === test.field && t.op?.slice(0, 2) === test.op?.slice(0, 2))) {

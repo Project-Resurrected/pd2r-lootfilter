@@ -207,7 +207,11 @@ export function compile(catalog, state) {
         }
       } else {
         flush(); // rows above a condition row stay above it
-        emit(rules, tierOf(group, state), `${category.label}: ${group.label}`, group.when, state, styles, entryLook(state, group, undefined, tierOf(group, state)), group.look);
+        const tier = tierOf(group, state);
+        // Preset +2 hides must leave ethereal bases to their socket and base rules.
+        const keepEth = tier === 'HIDE' && !(group.id in state.overrides) && ['skill-2', 'amazon-2'].includes(group.id);
+        const when = keepEth ? { ...group.when, ethereal: false } : group.when;
+        emit(rules, tier, `${category.label}: ${group.label}`, when, state, styles, entryLook(state, group, undefined, tier), group.look);
       }
     }
     flush();
@@ -239,7 +243,7 @@ const num = (test, value) => Boolean(test) && typeof test === 'object' && Object
 
 function statMatches(spec, facts, data) {
   const { id, stat = id, param, layer, skill, tab, value, class: cls, ...bounds } = spec;
-  const compare = n => num(value ?? bounds, n);
+  const compare = n => num(bounds, n) && (value === undefined || num(value, n));
   const read = id => facts.find(f => f.id === id && !f.layer)?.value ?? 0;
   const res = [39, 41, 43, 45].map(read);
   switch (String(stat).toLowerCase()) {
@@ -268,18 +272,20 @@ function statMatches(spec, facts, data) {
 }
 
 function statsMatch(want, item, data) {
-  if (!item.identified && !['inferior', 'normal', 'superior'].includes(item.rarity) && item.code !== 'gld') return false;
+  if (!item.identified && !visibleBase(item)) return false;
   if (!want) return false;
   const tests = Array.isArray(want) ? want : Object.entries(want).map(([stat, test]) =>
     typeof test === 'boolean' ? (test ? { stat, gte: 1 } : { stat, eq: 0 }) : { stat, ...test });
   return tests.every(test => test && statMatches(test, item.stats ?? [], data));
 }
 
-export function matches(conditions, item, data) {
+export const visibleBase = item => ['inferior', 'normal', 'superior'].includes(item.rarity) || item.code === 'gld';
+
+export function matches(conditions = {}, item, data) {
   const base = data.bases[item.code];
   for (const [key, want] of Object.entries(conditions)) {
     if (key === 'stats' && !statsMatch(want, item, data)) return false;
-    if (key === 'identified' && Boolean(item.identified) !== want) return false;
+    if (key === 'identified' && (visibleBase(item) || Boolean(item.identified)) !== want) return false;
     if (key === 'baseName' && !list(want).includes(base?.n)) return false;
     if (['itemLevel', 'sellPrice'].includes(key) && !num(want, item[key])) return false;
     if (key === 'code' && !list(want).includes(item.code)) return false;

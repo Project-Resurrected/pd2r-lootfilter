@@ -1,6 +1,7 @@
 import { TIERS, LEVELS, THEMES, VANILLA, buildCatalog, upgradeLevel, upgradeRows } from './catalog.js';
-import { BASE_RARITY, KINDS, STYLED, alsoOf, baseOpts, compile, effectiveStyles, entryLook, evaluate, goldOf, labelName, labelProblem, matches, merge, itemKey, itemTierOf, paint, pickTint, kindsOf, presetTier, tierOf } from './compile.js';
+import { visibleBase, BASE_RARITY, KINDS, STYLED, alsoOf, baseOpts, compile, effectiveStyles, entryLook, evaluate, goldOf, labelName, labelProblem, matches, merge, itemKey, itemTierOf, paint, pickTint, kindsOf, presetTier, tierOf } from './compile.js';
 import * as checks from './conditions.js';
+import { exportFilter, importFilter } from './filter-file.js';
 import * as game from './game-folder.js';
 
 const STORE = 'pd2r-filter-builder';
@@ -63,17 +64,22 @@ function sanitize(raw) {
     const item = itemByCode(p?.code);
     if (!item || !TIER_IDS.includes(p.tier)) continue;
     s.picks.push({
-      ...(Array.isArray(p.tests) ? { tests: p.tests.map(checks.validate) } : {}),
+      ...(Array.isArray(p.tests) ? { tests: p.tests.reduce((tests, t) => {
+        checks.append(tests, t);
+        return tests;
+      }, []) } : {}),
       id: uid(), code: p.code, label: item.n, tier: p.tier,
       rarity: RARITIES.includes(p.rarity) ? p.rarity : '', ethereal: p.ethereal === true,
       sockets: Number.isInteger(p.sockets) && p.sockets > 0 && p.sockets <= 6 ? p.sockets : 0,
     });
   }
+  if (raw.extra && typeof raw.extra === 'object' && !Array.isArray(raw.extra)) {
+    s.extra = Object.fromEntries(Object.entries(raw.extra).filter(([key]) => !['builder', 'version', 'rules', 'name'].includes(key)));
+  }
   const imp = raw.imported;
   if (imp && Array.isArray(imp.rules)) {
     if (imp.rules.length > MAX_KEPT || !imp.rules.every(cleanRule)) throw Error('Cannot keep every imported rule. Original file unchanged.');
     const rules = imp.rules;
-    if (raw.extra) s.extra = raw.extra;
     if (rules.length) s.imported = { from: String(imp.from ?? 'an older filter').slice(0, 120), rules };
   }
   return s;
@@ -112,7 +118,8 @@ function cleanRule(r) {
   const keys = Object.keys(r);
   if (keys.length !== 1 || !['show', 'hide'].includes(keys[0])) return null;
   const b = r[keys[0]];
-  if (!b || typeof b !== 'object' || !b.conditions || typeof b.conditions !== 'object' || Array.isArray(b.conditions)) return null;
+  if (!b || typeof b !== 'object' || Array.isArray(b)) return false;
+  if ('conditions' in b && (!b.conditions || typeof b.conditions !== 'object' || Array.isArray(b.conditions))) return false;
   return true;
 }
 
@@ -121,7 +128,8 @@ function loadState() {
   let saved = null;
   try { saved = localStorage.getItem(STORE); } catch { /* storage blocked */ }
   if (m && (!saved || confirm('Open the shared filter? It replaces the filter saved in this browser.'))) {
-    try { return sanitize(JSON.parse(decodeURIComponent(escape(atob(m[1]))))); } catch { /* fall through to the saved copy */ }
+    try { return sanitize(JSON.parse(decodeURIComponent(escape(atob(m[1]))))); }
+    catch { alert('Invalid shared filter. Your saved filter was kept.'); }
   }
   try { return sanitize(JSON.parse(saved)); } catch { return defaults(); }
 }
@@ -529,8 +537,8 @@ function importedHtml() {
       <p>These ${rules.length} rules came from a filter this builder did not make. They run right after your picks and before every builder row, exactly as written. Remove any you no longer want.</p></div>
       <button class="link-btn" type="button" data-drop-imported>Remove all</button></div>
     <ul class="rows">${rules.map((r, i) => {
-      const b = r.show ?? r.hide, c = b.conditions;
-      const what = Object.entries(c).map(([k, v]) => `${k}: ${typeof v === 'object' ? JSON.stringify(v) : [].concat(v).map(x => itemByCode(x)?.n ?? x).join(', ')}`).join(' · ');
+      const b = r.show ?? r.hide, c = b.conditions ?? {};
+      const what = !Object.keys(c).length ? 'All items' : Object.entries(c).map(([k, v]) => `${k}: ${typeof v === 'object' ? JSON.stringify(v) : [].concat(v).map(x => itemByCode(x)?.n ?? x).join(', ')}`).join(' · ');
       return `<li class="row imported"><div class="label-cell"><span class="drop${r.hide ? ' is-hidden' : ''}" style="${r.show ? `color:${cssColor(b.tooltip?.textColor) || '#fff'};border-color:${cssColor(b.tooltip?.borderColor) || 'transparent'};background:${cssColor(b.tooltip?.backgroundColor) || '#000c'}` : ''}">${esc(b.ruleName || (r.show ? 'Show' : 'Hide'))}</span></div>
         <div class="row-name"><b>${r.show ? 'Show' : 'Hide'}${b.dropSound ? ' · ' + esc(b.dropSound) : ''}</b></div>
         <div class="row-tools"><button class="remove" type="button" data-drop-rule="${i}">Remove</button></div>
@@ -718,7 +726,7 @@ function whyHtml(item, result, filter) {
       <label>Sockets <input type="number" min="0" max="6" value="${item.sockets ?? 0}" data-prop="sockets"></label>` : ''}
     </div>
     <div class="sim-props" data-sim-item="${item.id}">
-      <label><input type="checkbox" data-prop="identified" ${item.identified ? 'checked' : ''}> Identified</label>
+      <label><input type="checkbox" data-prop="identified" ${visibleBase(item) ? 'checked disabled' : item.identified ? 'checked' : ''}> Identified</label>
       ${['itemLevel', 'quantity', 'sellPrice'].map(k => `<label>${k} <input type="number" data-prop="${k}" min="${k === 'itemLevel' ? 1 : 0}" max="${k === 'itemLevel' ? 99 : 4294967295}" value="${item[k] ?? (k === 'quantity' ? item.gold : '') ?? ''}"></label>`).join('')}
       ${conditionEditor(item, true)}
     </div>
@@ -786,7 +794,7 @@ let lastJson = '';
 function renderExport() {
   const filter = compile(catalog, state);
   // The plugin ignores unknown top-level keys, so the file carries its own builder settings for reopening.
-  lastJson = JSON.stringify({ ...filter, builder: { format: 'pd2r-filter-builder', version: 1, settings: portable() } }, null, 2);
+  lastJson = JSON.stringify(exportFilter(filter, portable()), null, 2);
   renderGame();
   $('#json').textContent = lastJson;
   const all = catalog.flatMap(c => c.groups).map(g => tierOf(g, state));
@@ -1136,30 +1144,13 @@ async function openFromGame(entry) {
   const text = await game.readFilter(entry);
   let json;
   try { json = JSON.parse(text); } catch { throw new Error(`${entry.name} is not valid JSON, so it cannot be opened here.`); }
-  let settings;
-  if (json?.builder?.format === 'pd2r-filter-builder') {
-    try { settings = sanitize(json.builder.settings); } catch { /* retain raw rules below */ }
-  }
-  // Hand-edited exports can carry stale settings. Keep the actual rules instead.
-  const { builder: metadata, ...actual } = json ?? {};
-  const ours = settings && JSON.stringify(compile(catalog, settings)) === JSON.stringify(actual)
-    && Object.keys(metadata).every(k => ['format', 'version', 'settings'].includes(k));
-  if (ours) {
-    state = settings;
-    flash(`Opened ${entry.name}.`);
-  } else if (Array.isArray(json?.rules)) {
-    const { rules, version, name, builder, ...extra } = json;
-    if (version !== 3 || !rules.length || (builder && !settings)) throw Error('Unsupported filter metadata or schema. Original file unchanged.');
-    if (metadata && Object.keys(metadata).some(k => !['format', 'version', 'settings'].includes(k))) {
-      throw Error('Custom builder metadata would be lost. Original file unchanged.');
-    }
-    state = sanitize({ extra, name: typeof json.name === 'string' ? json.name : entry.name.replace(/\.json$/i, ''), level: 0, imported: { from: entry.name, rules: json.rules } });
+  const { settings, linked: ours, kept } = importFilter(json, entry.name, catalog, sanitize, () =>
+    confirm('This older export differs from its settings. OK rebuilds from editable settings and discards manual rule changes in this copy. Cancel keeps the exact rules under My picks. Both leave the original file untouched.'));
+  state = settings;
+  if (kept) {
     view = 'picks';
-    const kept = json.rules.length;
-    flash(`Opened ${entry.name}. ${kept} rules are kept under My picks. Saving writes a new file, so the original stays as it was.`);
-  } else {
-    throw new Error(`${entry.name} does not look like a loot filter (it has no rules list).`);
-  }
+    flash(`Opened ${entry.name}. Kept ${kept} rules under My picks. Save as a new file to keep the original.`);
+  } else flash(`Opened ${entry.name} with editable settings.`);
   styles = effectiveStyles(state);
   gameUi.linked = ours ? entry : null;
   rememberLink();
