@@ -182,6 +182,16 @@ export function buildCatalog(data) {
       ],
     },
     {
+      id: 'bonuses', label: 'Identified skill gear',
+      blurb: 'Magic, rare and crafted rolls only. Unidentified drops keep their usual rules.',
+      groups: [
+        ...[[127, 2, 'all skills'], [83, 2, 'class skills'], [188, 3, 'one skill tab']].map(([id, gte, name]) =>
+          when('bonus-' + id, '+' + gte + ' to ' + name, {
+            rarity: ['magic', 'rare', 'crafted'], identified: true, stats: [{ id, gte }],
+          }, 'A', { 4: 'N' }, 'magic', 'Amulet')),
+      ],
+    },
+    {
       id: 'jewelry', label: 'Charms, jewels & jewelry', blurb: 'Rings, amulets, charms, jewels and circlets by rarity.',
       groups: [
         when('cs2', 'Sunder charms', { code: 'cs2' }, 'S', {}, 'unique', 'Grand Charm'),
@@ -226,6 +236,34 @@ export function buildCatalog(data) {
         rated('s-unrated', 'Unrated set items', stars(SET_STARS.unrated), 'set', 'SHOW', { 2: 'HIDE' }),
         rated('s-new', 'Unlisted set items', rest(data.sets, Object.values(SET_STARS)), 'set', 'SHOW', { 2: 'HIDE' }),
         when('s-other', 'Any other set item', { rarity: 'set' }, 'SHOW', {}, 'set', 'Set item'),
+      ],
+    },
+    {
+      id: 'rolls', label: 'Skill rolls & bases',
+      blurb: 'Visible bonuses only. Single-skill bonuses include staffmods from any source. These rows run before the general base rules.',
+      groups: [
+        ...[3, 2].flatMap(rank => {
+          const white = { rarity: ['normal', 'superior'] };
+          const tier = rank === 3 ? 'A' : 'N';
+          const steps = rank === 3 ? { 6: 'N' } : { 2: 'B', 4: 'SHOW', 5: 'HIDE' };
+          return [
+            when('skill-' + rank, '+' + rank + ' caster, trap or buff skill', { ...white,
+              stats: [{ id: 107, skill: [47, 58, 59, 64, 70, 74, 84, 92, 112, 117, 121, 122, 123, 149, 245, 248, 271, 276, 438], gte: rank }] },
+              tier, steps, 'gray', 'Bone Wand'),
+            when('amazon-' + rank, '+' + rank + ' Bow or Javelin skills', { ...white,
+              itemType: ['abow', 'aspe', 'ajav'], stats: [{ id: 188, tab: [0, 2], gte: rank }] },
+              tier, steps, 'gray', 'Grand Matron Bow'),
+          ];
+        }),
+        // PD2R automagic group 304 tops out at 30 (Chromatic rolls 20-30).
+        when('res-shield', 'Paladin shields with 25+ all resistances', { rarity: ['normal', 'superior'],
+          itemType: 'ashd', stats: [{ stat: 'allResist', gte: 25 }] }, 'A', { 5: 'N' }, 'gray', 'Sacred Targe'),
+        when('merc-four', 'Ethereal elite polearms and spears for Infinity or Insight', {
+          rarity: ['normal', 'superior'], itemType: ['pole', 'spea'], tier: 'elite', ethereal: true, sockets: { eq: 4 },
+        }, 'A', {}, 'gray', 'Thresher [4]'),
+        when('hoto-flail', 'Four-socket Flail for Heart of the Oak', {
+          rarity: ['normal', 'superior'], code: 'fla', sockets: { eq: 4 },
+        }, 'N', { 3: 'B', 4: 'SHOW', 5: 'HIDE' }, 'gray', 'Flail [4]'),
       ],
     },
     {

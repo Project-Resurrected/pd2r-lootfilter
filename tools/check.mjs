@@ -9,7 +9,7 @@ const data = JSON.parse(readFileSync(new URL('../data/pd2r-items.json', import.m
 const catalog = buildCatalog(data);
 const known = code => code in data.misc || code in data.bases;
 const SHAPES = ['circle', 'square', 'diamond', 'triangle', 'triangleDown', 'star', 'spark', 'kite', 'hexagon', 'cross', 'chevron', 'bullseye'];
-const CONDITIONS = new Set(['code', 'baseName', 'itemType', 'tier', 'rarity', 'quantity', 'itemLevel', 'sockets', 'ethereal', 'identified', 'sellPrice']);
+const CONDITIONS = new Set(['code', 'baseName', 'itemType', 'tier', 'rarity', 'quantity', 'itemLevel', 'sockets', 'ethereal', 'identified', 'sellPrice', 'stats']);
 const BLOCK = new Set(['ruleName', 'conditions', 'continue', 'name', 'tooltip', 'dropSound', 'minimapIcon']);
 const RGBA = /^RGBA\(\d{1,3}, \d{1,3}, \d{1,3}, (0|1|0?\.\d+)\)$/;
 const list = v => (Array.isArray(v) ? v : [v]);
@@ -204,6 +204,115 @@ for (const [level] of LEVELS.entries()) {
     }
   }
 }
+
+// Skill layers, visibility and first-match priority on every exported preset.
+assert.equal(data.skills[438][0], 'Lightning Sentry');
+assert.equal(data.stats[107], 'item_singleskill');
+assert.equal(data.tabs[48], 'Assassin - Traps');
+for (const [level] of LEVELS.entries()) {
+  const filter = compile(catalog, { ...base, level });
+  const roll = (id, layer, value, rarity = 'normal', identified = false, code = 'bwn') =>
+    sim(filter, { code, rarity, identified, stats: [{ id, layer, value }] });
+  assert.match(roll(107, 84, 3).rule.ruleName, /Skill rolls/);
+  assert.doesNotMatch(roll(107, 84, 1).rule.ruleName, /Skill rolls/);
+  assert.equal(roll(107, 84, 2).visible, level < 5);
+  assert.doesNotMatch(roll(97, 84, 3).rule.ruleName, /Skill rolls/);
+  for (const [id, layer, value] of [[83, 2, 2], [188, 17, 3], [127, 0, 2]]) {
+    assert.match(roll(id, layer, value, 'magic', true).rule.ruleName, /Identified skill/);
+    assert.deepEqual(roll(id, layer, value, 'magic'), roll(id, layer, 0, 'magic'));
+  }
+  assert.match(sim(filter, { code: '7s8', rarity: 'normal', sockets: 4, ethereal: true }).rule.ruleName, /Infinity/);
+  assert.equal(sim(filter, { code: 'fla', rarity: 'normal', sockets: 4 }).visible, level < 5);
+}
+for (const [stat, layer] of [[107, 84], [83, 0], [188, 48]]) {
+  const tests = [{ field: 'stats', stat, layer, op: 'gte', value: 2 }, { field: 'itemLevel', op: 'gte', value: 40 }];
+  const filter = compile(catalog, { ...base, level: 6, picks: [{ code: 'bwn', label: 'Bone Wand', tier: 'A', tests }] });
+  const hit = (n, itemLevel, identified) => sim(filter, { code: 'bwn', rarity: 'magic', identified, itemLevel,
+    stats: [{ id: stat, layer: n, value: 2 }] }).index === 0;
+  assert(hit(layer, 40, true));
+  assert(!hit(layer + 1, 40, true));
+  assert(!hit(layer, 39, true));
+  assert(!hit(layer, 40, false));
+}
+
+// Exercise the same compiler, file codec and condition controls as the page.
+import { append, readTest, validate as validateTest } from '../conditions.js';
+import { matches } from '../compile.js';
+import { exportFilter, importFilter } from '../filter-file.js';
+
+function read(kind, id, value, layer = '') {
+  const controls = { kind, id, value, layer, op: 'gte' };
+  return readTest({ querySelector: key => ({
+    value: controls[key.slice(6, -1)], checkValidity: () => true,
+  }) }, data);
+}
+assert.deepEqual(read('107', 'Bone Spear', '3'), read('107', '84', '3'));
+assert.equal(read('83', 'Amazon', '2').layer, 0);
+assert.equal(read('188', 'Assassin - Traps', '2').layer, 48);
+assert.equal(read('stat', 'item_singleskill', '3', '0').layer, 0);
+assert.throws(() => read('107', 'missing', '2'));
+assert.throws(() => read('stat', '107', '3', '65536'));
+for (const [field, min, max] of [['itemLevel', 1, 99], ['quantity', 0, 4294967295],
+  ['sellPrice', 0, 4294967295], ['stats', -2147483648, 2147483647]]) {
+  const test = value => validateTest({ field, op: 'gte', value, stat: 107, layer: 65535 });
+  assert.equal(test(min).value, min);
+  assert.equal(test(max).value, max);
+  for (const n of [min - 1, max + 1, 0.5, '3']) assert.throws(() => test(n));
+}
+for (const [stat, layer] of [[-1, 1], [1024, 1], [107, -1], [107, 65536], [107, 0.1]]) {
+  assert.throws(() => validateTest({ field: 'stats', op: 'eq', stat, layer, value: 1 }));
+}
+const tests = [];
+append(tests, read('itemLevel', '', '20'));
+assert.throws(() => append(tests, { field: 'itemLevel', op: 'gt', value: 45 }));
+append(tests, { field: 'itemLevel', op: 'lt', value: 45 });
+for (let i = 0; i < 32; i++) append(tests, read('107', '84', '3'));
+assert.throws(() => append(tests, read('107', '84', '3')));
+for (const n of [1, 2, 3, 4]) {
+  const item = { code: 'bwn', rarity: 'normal', stats: [{ id: 107, layer: 84, value: n }] };
+  assert(matches({ identified: true }, item, data));
+  assert(!matches({ identified: false }, item, data));
+  assert.equal(matches({ stats: [{ id: 107, skill: 84, gte: 2, value: { lt: 4 } }] }, item, data), n >= 2 && n < 4);
+}
+for (const level of [5, 6]) {
+  const filter = compile(catalog, { ...base, level });
+  for (const [code, id, layer, sockets] of [['amd', 188, 2, 4], ['ame', 188, 2, 4], ['7gw', 107, 84, 2]]) {
+    for (const value of [1, 2, 3]) for (const ethereal of [false, true]) {
+      const result = sim(filter, { code, rarity: 'normal', sockets, ethereal, stats: [{ id, layer, value }] });
+      assert.equal(result.visible, ethereal || value === 3, `${level} ${code} eth=${ethereal} +${value}`);
+    }
+  }
+  for (const value of [24, 25, 30]) {
+    const result = sim(filter, { code: 'pab', rarity: 'normal', stats: [39, 41, 43, 45].map(id => ({ id, value })) });
+    assert.equal(result.visible, value >= 25);
+  }
+}
+
+const settings = { ...base, level: 4, extra: { custom: { nested: ['b', 'a'] } } };
+const generated = exportFilter(compile(catalog, settings), settings);
+const reopen = (json, groups = catalog, choose = () => false) =>
+  importFilter(JSON.parse(JSON.stringify(json)), 'test.json', groups, v => v, choose);
+assert.deepEqual(reopen(generated, catalog.slice(1)).settings, settings);
+const detached = importFilter(generated, 'test.json', catalog, raw => ({ ...raw, level: 0 }));
+assert.equal(detached.kept, generated.rules.length);
+const manual = structuredClone(generated);
+manual.rules.reverse();
+manual.rules[0].show ??= manual.rules[0].hide;
+delete manual.rules[0].hide;
+manual.rules[0].show.extension = { nested: [3, 2, 1] };
+manual.rules.push({ hide: { ruleName: 'Catch all' } });
+const kept = reopen(manual);
+assert(!kept.linked);
+assert.deepEqual(kept.settings.imported.rules, manual.rules);
+assert.deepEqual(kept.settings.extra, settings.extra);
+assert.equal(sim({ rules: manual.rules.slice(-1) }, { code: 'bwn' }).visible, false);
+const roundTrip = { ...base, ...kept.settings };
+assert.deepEqual(reopen(exportFilter(compile(catalog, roundTrip), roundTrip)).settings, roundTrip);
+const unsigned = structuredClone(manual);
+delete unsigned.builder.fingerprint;
+assert.equal(reopen(unsigned).kept, manual.rules.length);
+assert.equal(reopen(unsigned, catalog, () => true).settings.level, 4);
+for (const version of [1, 2]) assert.throws(() => reopen({ ...generated, version }));
 
 // Worst case the app allows (200 picks, 2900 kept rules, every rarity and every item looked) stays under Pyre's 4096 rules.
 const allKinds = Object.fromEntries(['unique', 'set', 'rare', 'crafted', 'magic', 'base'].map(k => [k, Object.fromEntries(['S', 'A', 'N', 'B', 'SHOW'].map(t => [t, { sound: 'Filter01' }]))]));

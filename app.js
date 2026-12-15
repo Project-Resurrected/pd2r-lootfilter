@@ -1,5 +1,7 @@
 import { TIERS, LEVELS, THEMES, VANILLA, buildCatalog, upgradeLevel, upgradeRows } from './catalog.js';
-import { BASE_RARITY, KINDS, STYLED, alsoOf, baseOpts, compile, effectiveStyles, entryLook, evaluate, goldOf, labelName, labelProblem, matches, merge, itemKey, itemTierOf, paint, pickTint, kindsOf, presetTier, tierOf } from './compile.js';
+import { visibleBase, BASE_RARITY, KINDS, STYLED, alsoOf, baseOpts, compile, effectiveStyles, entryLook, evaluate, goldOf, labelName, labelProblem, matches, merge, itemKey, itemTierOf, paint, pickTint, kindsOf, presetTier, tierOf } from './compile.js';
+import * as checks from './conditions.js';
+import { exportFilter, importFilter } from './filter-file.js';
 import * as game from './game-folder.js';
 
 const STORE = 'pd2r-filter-builder';
@@ -62,14 +64,22 @@ function sanitize(raw) {
     const item = itemByCode(p?.code);
     if (!item || !TIER_IDS.includes(p.tier)) continue;
     s.picks.push({
+      ...(Array.isArray(p.tests) ? { tests: p.tests.reduce((tests, t) => {
+        checks.append(tests, t);
+        return tests;
+      }, []) } : {}),
       id: uid(), code: p.code, label: item.n, tier: p.tier,
       rarity: RARITIES.includes(p.rarity) ? p.rarity : '', ethereal: p.ethereal === true,
       sockets: Number.isInteger(p.sockets) && p.sockets > 0 && p.sockets <= 6 ? p.sockets : 0,
     });
   }
+  if (raw.extra && typeof raw.extra === 'object' && !Array.isArray(raw.extra)) {
+    s.extra = Object.fromEntries(Object.entries(raw.extra).filter(([key]) => !['builder', 'version', 'rules', 'name'].includes(key)));
+  }
   const imp = raw.imported;
   if (imp && Array.isArray(imp.rules)) {
-    const rules = imp.rules.map(cleanRule).filter(Boolean).slice(0, MAX_KEPT);
+    if (imp.rules.length > MAX_KEPT || !imp.rules.every(cleanRule)) throw Error('Cannot keep every imported rule. Original file unchanged.');
+    const rules = imp.rules;
     if (rules.length) s.imported = { from: String(imp.from ?? 'an older filter').slice(0, 120), rules };
   }
   return s;
@@ -101,31 +111,16 @@ function cleanEdit(r) {
   return e;
 }
 
-// A rule from another filter: one show/hide block with a conditions object. It is rebuilt from the fields
-// Pyre knows, each checked, because these come from shared links and files and are shown on the page.
+// Preserve custom blocks verbatim. Escape values at display time.
 const MAX_KEPT = 2900; // with 200 picks and the builder's rows, stays under Pyre's 4096 rules
-const RGBA_RE = /^RGBA\(\d{1,3}, ?\d{1,3}, ?\d{1,3}(, ?(0|1|0?\.\d+))?\)$/i;
 function cleanRule(r) {
   if (!r || typeof r !== 'object' || Array.isArray(r)) return null;
   const keys = Object.keys(r);
   if (keys.length !== 1 || !['show', 'hide'].includes(keys[0])) return null;
   const b = r[keys[0]];
-  if (!b || typeof b !== 'object' || !b.conditions || typeof b.conditions !== 'object' || Array.isArray(b.conditions)) return null;
-  const out = { conditions: b.conditions };
-  if (typeof b.ruleName === 'string') out.ruleName = b.ruleName.slice(0, 200);
-  if (typeof b.name === 'string' && labelName(b.name) === b.name) out.name = b.name;
-  if (typeof b.continue === 'boolean') out.continue = b.continue;
-  if (keys[0] === 'show') {
-    const tt = {};
-    for (const k of ['textColor', 'borderColor', 'backgroundColor']) if (RGBA_RE.test(b.tooltip?.[k] ?? '')) tt[k] = b.tooltip[k];
-    if (Object.keys(tt).length) out.tooltip = tt;
-    if (typeof b.dropSound === 'string' && /^[\w .-]{1,60}$/.test(b.dropSound)) out.dropSound = b.dropSound;
-    const m = b.minimapIcon;
-    if (m && SHAPES.includes(m.shape) && Number.isFinite(m.size) && RGBA_RE.test(m.borderColor ?? '') && RGBA_RE.test(m.fillColor ?? '')) {
-      out.minimapIcon = { shape: m.shape, size: Math.min(128, Math.max(4, Math.round(m.size))), borderColor: m.borderColor, fillColor: m.fillColor };
-    }
-  }
-  return { [keys[0]]: out };
+  if (!b || typeof b !== 'object' || Array.isArray(b)) return false;
+  if ('conditions' in b && (!b.conditions || typeof b.conditions !== 'object' || Array.isArray(b.conditions))) return false;
+  return true;
 }
 
 function loadState() {
@@ -133,7 +128,8 @@ function loadState() {
   let saved = null;
   try { saved = localStorage.getItem(STORE); } catch { /* storage blocked */ }
   if (m && (!saved || confirm('Open the shared filter? It replaces the filter saved in this browser.'))) {
-    try { return sanitize(JSON.parse(decodeURIComponent(escape(atob(m[1]))))); } catch { /* fall through to the saved copy */ }
+    try { return sanitize(JSON.parse(decodeURIComponent(escape(atob(m[1]))))); }
+    catch { alert('Invalid shared filter. Your saved filter was kept.'); }
   }
   try { return sanitize(JSON.parse(saved)); } catch { return defaults(); }
 }
@@ -223,7 +219,7 @@ function groupDetail(group) {
   if (w.rarity) parts.push([].concat(w.rarity).join(' or '));
   if (w.tier) parts.push(w.tier);
   if (w.ethereal) parts.push('ethereal');
-  if (w.sockets) parts.push('1+ sockets');
+  if (w.sockets) parts.push((w.sockets.eq ?? '1+') + ' sockets');
   if (w.itemType) parts.push([].concat(w.itemType).map(typeName).join(' or '));
   if (w.code) parts.push([].concat(w.code).map(c => itemByCode(c)?.n ?? c).join(', '));
   return parts.join(' · ');
@@ -530,6 +526,7 @@ function picksView() {
     <div class="pick-search"><label for="pick-q" class="visually-hidden">Find an item to add</label>
       <input id="pick-q" type="search" placeholder="Find a base or item to add, e.g. Monarch, Phase Blade, Ber" autocomplete="off">
       <ul id="pick-results" class="results" hidden></ul></div>
+    <p class="fine">All conditions must match. Single-skill bonuses include staffmods. Pyre cannot tell their source. Unidentified magic or better items never match stats.</p>
     ${state.picks.length ? `<ul class="rows">${state.picks.map(pickRow).join('')}</ul>` : '<p class="empty">No picks yet. Search above to add one.</p>'}
     ${state.imported ? importedHtml() : ''}`;
 }
@@ -540,8 +537,8 @@ function importedHtml() {
       <p>These ${rules.length} rules came from a filter this builder did not make. They run right after your picks and before every builder row, exactly as written. Remove any you no longer want.</p></div>
       <button class="link-btn" type="button" data-drop-imported>Remove all</button></div>
     <ul class="rows">${rules.map((r, i) => {
-      const b = r.show ?? r.hide, c = b.conditions;
-      const what = Object.entries(c).map(([k, v]) => `${k}: ${typeof v === 'object' && !Array.isArray(v) ? JSON.stringify(v) : [].concat(v).map(x => itemByCode(x)?.n ?? x).join(', ')}`).join(' · ');
+      const b = r.show ?? r.hide, c = b.conditions ?? {};
+      const what = !Object.keys(c).length ? 'All items' : Object.entries(c).map(([k, v]) => `${k}: ${typeof v === 'object' ? JSON.stringify(v) : [].concat(v).map(x => itemByCode(x)?.n ?? x).join(', ')}`).join(' · ');
       return `<li class="row imported"><div class="label-cell"><span class="drop${r.hide ? ' is-hidden' : ''}" style="${r.show ? `color:${cssColor(b.tooltip?.textColor) || '#fff'};border-color:${cssColor(b.tooltip?.borderColor) || 'transparent'};background:${cssColor(b.tooltip?.backgroundColor) || '#000c'}` : ''}">${esc(b.ruleName || (r.show ? 'Show' : 'Hide'))}</span></div>
         <div class="row-name"><b>${r.show ? 'Show' : 'Hide'}${b.dropSound ? ' · ' + esc(b.dropSound) : ''}</b></div>
         <div class="row-tools"><button class="remove" type="button" data-drop-rule="${i}">Remove</button></div>
@@ -561,7 +558,17 @@ function pickRow(p) {
       ${item.kind ? `<label><input type="checkbox" data-pick-opt="ethereal" ${p.ethereal ? 'checked' : ''}> Ethereal only</label>
       <label>Min sockets <input type="number" min="0" max="6" value="${p.sockets}" data-pick-opt="sockets"></label>` : ''}
       <button class="remove" type="button" data-remove="${p.id}">Remove</button>
-    </div></li>`;
+    </div>
+    ${conditionEditor(p, false)}
+    </li>`;
+}
+
+function conditionEditor(item, sample) {
+  const rows = sample ? item.stats : item.tests;
+  return `<div class="pick-opts" data-editor>
+    ${(rows ?? []).map((t, i) => `<button class="link-btn" type="button" data-delete-test="${i}" title="Remove">${esc(checks.describe(sample ? { ...t, stat: t.id, op: 'eq' } : t, data))} &times;</button>`).join('')}
+    <div class="pick-opts" data-inputs>${checks.inputs('107', sample)}</div>
+    </div>`;
 }
 
 let searchIndex;
@@ -699,7 +706,7 @@ function simulateView() {
 // The builder row that decides this item, if a builder row (not a pick or kept rule) matched it.
 function groupForItem(item, rule) {
   for (const cat of catalog) {
-    if (!rule?.ruleName?.startsWith(cat.label + ':')) continue;
+    if (typeof rule?.ruleName !== 'string' || !rule.ruleName.startsWith(cat.label + ':')) continue;
     for (const g of cat.groups) {
       if (g.codes ? g.codes.includes(item.code) && matches(alsoOf(g, state) ?? {}, item, data) : matches(g.when, item, data)) return { cat, g };
     }
@@ -717,6 +724,11 @@ function whyHtml(item, result, filter) {
       <label>Rarity <select data-prop="rarity">${RARITIES.map(x => `<option ${x === item.rarity ? 'selected' : ''}>${x}</option>`).join('')}</select></label>
       ${base ? `<label><input type="checkbox" data-prop="ethereal" ${item.ethereal ? 'checked' : ''}> Ethereal</label>
       <label>Sockets <input type="number" min="0" max="6" value="${item.sockets ?? 0}" data-prop="sockets"></label>` : ''}
+    </div>
+    <div class="sim-props" data-sim-item="${item.id}">
+      <label><input type="checkbox" data-prop="identified" ${visibleBase(item) ? 'checked disabled' : item.identified ? 'checked' : ''}> Identified</label>
+      ${['itemLevel', 'quantity', 'sellPrice'].map(k => `<label>${k} <input type="number" data-prop="${k}" min="${k === 'itemLevel' ? 1 : 0}" max="${k === 'itemLevel' ? 99 : 4294967295}" value="${item[k] ?? (k === 'quantity' ? item.gold : '') ?? ''}"></label>`).join('')}
+      ${conditionEditor(item, true)}
     </div>
     ${whyFix(item, result.rule)}
     <p class="fine">${esc(typeName(itemByCode(item.code)?.t))}${base ? ' · ' + base.tier : ''}</p>`;
@@ -761,6 +773,7 @@ function renderView() {
   else if (view === 'picks') el.innerHTML = picksView();
   else if (view === 'simulate') el.innerHTML = simulateView();
   else el.innerHTML = categoryView(catalog.find(c => c.id === view));
+  if (el.querySelector('[data-editor]')) el.insertAdjacentHTML('beforeend', checks.lists(data, esc));
 }
 
 function renderSidebar() {
@@ -781,7 +794,7 @@ let lastJson = '';
 function renderExport() {
   const filter = compile(catalog, state);
   // The plugin ignores unknown top-level keys, so the file carries its own builder settings for reopening.
-  lastJson = JSON.stringify({ ...filter, builder: { format: 'pd2r-filter-builder', version: 1, settings: portable() } }, null, 2);
+  lastJson = JSON.stringify(exportFilter(filter, portable()), null, 2);
   renderGame();
   $('#json').textContent = lastJson;
   const all = catalog.flatMap(c => c.groups).map(g => tierOf(g, state));
@@ -898,6 +911,8 @@ function bind() {
     } else if (el.hasAttribute('data-tier-pick') && row?.dataset.pick) {
       state.picks.find(p => p.id === row.dataset.pick).tier = el.value;
       renderView(); save();
+    } else if (el.hasAttribute('data-kind')) {
+      el.closest('[data-inputs]').innerHTML = checks.inputs(el.value, Boolean(el.closest('[data-sim-item]')));
     } else if (el.dataset.pickOpt) {
       const p = state.picks.find(x => x.id === row.dataset.pick), k = el.dataset.pickOpt;
       p[k] = k === 'ethereal' ? el.checked : k === 'sockets' ? Math.min(6, Math.max(0, parseInt(el.value, 10) || 0)) : el.value;
@@ -918,7 +933,9 @@ function bind() {
       sim.sound = el.checked;
     } else if (el.dataset.prop) {
       const item = sim.items.find(i => i.id === el.closest('[data-sim-item]').dataset.simItem);
-      item[el.dataset.prop] = el.type === 'checkbox' ? el.checked : el.type === 'number' ? Math.min(6, Math.max(0, parseInt(el.value, 10) || 0)) : el.value;
+      if (!el.checkValidity()) return el.reportValidity();
+      item[el.dataset.prop] = el.type === 'checkbox' ? el.checked : el.type === 'number' ? el.valueAsNumber : el.value;
+      if (item.code === 'gld' && el.dataset.prop === 'quantity') item.gold = item.quantity;
       renderView();
       document.querySelector(`[data-prop="${el.dataset.prop}"]`)?.focus();
     }
@@ -933,7 +950,26 @@ function bind() {
   viewEl.addEventListener('click', e => {
     const t = e.target.closest('button, summary[data-opts]') ?? e.target;
     const d = t.dataset ?? {};
-    if (d.reset) {
+    if ('append' in d || 'deleteTest' in d) {
+      const sample = t.closest('[data-sim-item]');
+      const item = sample ? sim.items.find(i => i.id === sample.dataset.simItem)
+        : state.picks.find(p => p.id === t.closest('[data-pick]').dataset.pick);
+      const rows = item[sample ? 'stats' : 'tests'] ??= [];
+      try {
+        if ('deleteTest' in d) rows.splice(Number(d.deleteTest), 1);
+        else {
+          const test = checks.readTest(t.closest('[data-inputs]'), data);
+          if (sample) {
+            const { stat: id, layer, value } = test;
+            const prev = rows.find(f => f.id === id && f.layer === layer);
+            if (prev) prev.value = value;
+            else rows.push({ id, layer, value });
+          } else checks.append(rows, test);
+        }
+      } catch (err) { return flash(err.message); }
+      renderView();
+      if (!sample) save();
+    } else if (d.reset) {
       const g = groupsById.get(d.reset);
       clearGroup(g);
       refreshRow(g.id); renderLevels(); save();
@@ -1108,18 +1144,13 @@ async function openFromGame(entry) {
   const text = await game.readFilter(entry);
   let json;
   try { json = JSON.parse(text); } catch { throw new Error(`${entry.name} is not valid JSON, so it cannot be opened here.`); }
-  const ours = json?.builder?.format === 'pd2r-filter-builder';
-  if (ours) {
-    state = sanitize(json.builder.settings);
-    flash(`Opened ${entry.name}.`);
-  } else if (Array.isArray(json?.rules)) {
-    state = sanitize({ name: typeof json.name === 'string' ? json.name : entry.name.replace(/\.json$/i, ''), level: 0, imported: { from: entry.name, rules: json.rules } });
+  const { settings, linked: ours, kept } = importFilter(json, entry.name, catalog, sanitize, () =>
+    confirm('This older export differs from its settings. OK rebuilds from editable settings and discards manual rule changes in this copy. Cancel keeps the exact rules under My picks. Both leave the original file untouched.'));
+  state = settings;
+  if (kept) {
     view = 'picks';
-    const kept = state.imported?.rules.length ?? 0, dropped = json.rules.length - kept;
-    flash(`Opened ${entry.name}. ${kept} rules are kept under My picks${dropped ? `; ${dropped} could not be read and were left out` : ''}. Saving writes a new file, so the original stays as it was.`);
-  } else {
-    throw new Error(`${entry.name} does not look like a loot filter (it has no rules list).`);
-  }
+    flash(`Opened ${entry.name}. Kept ${kept} rules under My picks. Save as a new file to keep the original.`);
+  } else flash(`Opened ${entry.name} with editable settings.`);
   styles = effectiveStyles(state);
   gameUi.linked = ours ? entry : null;
   rememberLink();

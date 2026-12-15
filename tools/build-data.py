@@ -69,10 +69,29 @@ def names_by_base(table, base_col):
     return found
 
 
+skill_names = {r["Key"]: r["enUS"] for r in json.loads(
+    (data / "local/lng/strings/skills.json").read_text(encoding="utf-8-sig"))}
+descriptions = {r["skilldesc"]: r["str name"] for r in rows("skilldesc.txt")}
+skills = {int(r["*Id"]): [clean(skill_names.get(descriptions.get(r["skilldesc"]), "")) or r["skill"],
+                          r["skill"], r["charclass"]]
+          for r in rows("skills.txt") if r["*Id"].isdigit() and r["skill"]}
+stats = {int(r["*ID"]): r["Stat"] for r in rows("itemstatcost.txt")
+         if r["*ID"].isdigit() and r["Stat"] and int(r["*ID"]) <= 1023}
+
+classes = [r for r in rows("charstats.txt") if r["class"] and r["class"] != "Expansion"]
+modifiers = {r["Key"]: r["enUS"] for r in json.loads(
+    (data / "local/lng/strings/item-modifiers.json").read_text(encoding="utf-8-sig"))}
+tabs = {8 * i + j: r["class"] + " - " + modifiers[r[f"StrSkillTab{j+1}"]].split(" to ")[-1]
+        for i, r in enumerate(classes) for j in range(3)}
+
 commit = subprocess.run(["git", "-C", str(repo), "rev-parse", "--short", "HEAD"],
                         capture_output=True, text=True).stdout.strip()
 result = {
     "source": {"repo": "synpoox/pd2-resurrected", "commit": commit},
+    "classes": [r["class"] for r in classes],
+    "tabs": tabs,
+    "skills": skills,
+    "stats": stats,
     "bases": bases,
     "misc": misc,
     "types": types,
