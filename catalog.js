@@ -255,8 +255,9 @@ export function buildCatalog(data) {
               tier, steps, 'gray', 'Grand Matron Bow'),
           ];
         }),
-        when('res-shield', 'Paladin shields with 35+ all resistances', { rarity: ['normal', 'superior'],
-          itemType: 'ashd', stats: [{ stat: 'allResist', gte: 35 }] }, 'A', { 5: 'N' }, 'gray', 'Sacred Targe'),
+        // PD2R automagic group 304 tops out at 30 (Chromatic rolls 20-30).
+        when('res-shield', 'Paladin shields with 25+ all resistances', { rarity: ['normal', 'superior'],
+          itemType: 'ashd', stats: [{ stat: 'allResist', gte: 25 }] }, 'A', { 5: 'N' }, 'gray', 'Sacred Targe'),
         when('merc-four', 'Ethereal elite polearms and spears for Infinity or Insight', {
           rarity: ['normal', 'superior'], itemType: ['pole', 'spea'], tier: 'elite', ethereal: true, sockets: { eq: 4 },
         }, 'A', {}, 'gray', 'Thresher [4]'),

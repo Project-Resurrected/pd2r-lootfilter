@@ -282,9 +282,9 @@ for (const level of [5, 6]) {
       assert.equal(result.visible, ethereal || value === 3, `${level} ${code} eth=${ethereal} +${value}`);
     }
   }
-  for (const value of [34, 35, 36]) {
+  for (const value of [24, 25, 30]) {
     const result = sim(filter, { code: 'pab', rarity: 'normal', stats: [39, 41, 43, 45].map(id => ({ id, value })) });
-    assert.equal(result.visible, value >= 35);
+    assert.equal(result.visible, value >= 25);
   }
 }
 
