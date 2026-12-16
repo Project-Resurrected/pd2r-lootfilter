@@ -102,6 +102,8 @@ button,input,select{font:inherit;color:inherit}
 .drop.is-hidden{opacity:.6;text-decoration:line-through;background:transparent;border-color:var(--line-2)!important;color:var(--soft)!important}
 .ico{flex-shrink:0;width:20px;height:20px;display:grid;place-items:center}
 .ico svg{display:block}
+.ico.beam,.sim-ico.beam{background:linear-gradient(var(--beam),var(--beam)) center/3px 100% no-repeat}
+.sim-ico.beam{display:inline-block;min-width:10px;min-height:14px;vertical-align:middle;margin-left:4px}
 .snd{font-size:12px;color:var(--soft)}
 
 /* Tier pill: one select per row. A light tint of the tier colour, so the in-game preview stays the loudest thing. */

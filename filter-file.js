@@ -39,6 +39,9 @@ function legacyCatalog(catalog) {
   }));
 }
 
+const beamless = filter => ({ ...filter, rules: filter.rules.map(r =>
+  Object.fromEntries(Object.entries(r).map(([action, { lightBeam, ...block }]) => [action, block]))) });
+
 export function importFilter(json, filename, catalog, sanitize, chooseSettings) {
   const { builder, ...actual } = json ?? {};
   const { version, rules, name, ...extra } = actual;
@@ -51,15 +54,17 @@ export function importFilter(json, filename, catalog, sanitize, chooseSettings) 
       throw Error('Unsupported builder metadata. The original file is unchanged.');
     }
     const settings = sanitize(builder.settings);
+    const equal = filter => canonical(filter) === canonical(actual);
     if (Object.hasOwn(builder, 'fingerprint')) {
       // A catalog may also remove a saved pick or override. Keep the original
       // rules if sanitizing the settings would discard that customization.
       const portable = { ...settings, picks: settings.picks.map(({ id, label, ...p }) => p) };
-      if (builder.fingerprint === fingerprint(actual, builder.settings) &&
+      // The shipped PD2R presets gained light beams by hand (PD2R #3465) and kept their earlier fingerprint.
+      if ((builder.fingerprint === fingerprint(actual, builder.settings) || equal(compile(catalog, settings))) &&
           canonical(portable) === canonical(builder.settings)) return { settings, linked: true };
     } else {
-      const equal = source => canonical(compile(source, settings)) === canonical(actual);
-      if (equal(catalog) || equal(legacyCatalog(catalog))) return { settings, linked: true };
+      // Unsigned files predate light beams.
+      if ([catalog, legacyCatalog(catalog)].some(c => equal(beamless(compile(c, settings))))) return { settings, linked: true };
       if (chooseSettings()) return { settings: { ...settings, extra }, linked: false };
     }
   }
