@@ -111,7 +111,8 @@ export const labelName = v => (labelProblem(v) ? '' : String(v ?? '').replace(/\
 // A beam width or height the plugin accepts: rounded into BEAM_LIMITS, or the Notable size when not a number.
 export const beamSize = (axis, v, fallback = TIER_BEAMS.N[axis]) => {
   const [lo, hi] = BEAM_LIMITS[axis];
-  return Number.isFinite(v) ? Math.min(hi, Math.max(lo, Math.round(v))) : fallback;
+  const n = typeof v === 'string' && v.trim() ? Number(v) : v; // hand-edited settings may hold "20"
+  return Number.isFinite(n) ? Math.min(hi, Math.max(lo, Math.round(n))) : fallback;
 };
 
 export function rgba(hex, alpha = 1) {

@@ -352,7 +352,7 @@ for (const version of [1, 2]) assert.throws(() => reopen({ ...generated, version
 
 // Beam sizes: values inside the plugin's limits stay as they are, others clamp to the nearest limit, non-numbers take the Notable size.
 for (const [axis, v, want] of [['width', 1, 2], ['width', 2, 2], ['width', 2.4, 2], ['width', 128, 128], ['width', 129, 128], ['width', -5, 2],
-  ['height', 5, 10], ['height', 10, 10], ['height', 2160, 2160], ['height', 2161, 2160], ['width', '20', 39], ['height', null, 330], ['height', NaN, 330]]) {
+  ['height', 5, 10], ['height', 10, 10], ['height', 2160, 2160], ['height', 2161, 2160], ['width', '20', 20], ['width', ' ', 39], ['width', 'wide', 39], ['height', null, 330], ['height', NaN, 330]]) {
   assert.equal(beamSize(axis, v), want, `${axis} ${v}`);
 }
 // Edges written to settings export at those sizes and reopen with the same settings; out-of-range settings still export valid beams.
