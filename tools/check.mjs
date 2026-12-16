@@ -67,7 +67,7 @@ const counts = LEVELS.map((_, level) => {
 for (let i = 1; i < counts.length; i++) assert(counts[i] >= counts[i - 1], 'stricter levels must not hide fewer rules');
 
 // Beams as the shipped PD2R presets have them (PD2R tools/tests/test_pyre_profiles.py): by icon tier, none on Good or hides.
-const beamSizes = { 24: [12, 300], 18: [8, 180], 10: [4, 100] };
+const beamSizes = { 24: [63, 610], 18: [51, 455], 10: [39, 330] };
 const beamOf = (filter, name) => filter.rules.map(r => r.show).find(b => b?.ruleName === name)?.lightBeam;
 for (let level = 0; level < LEVELS.length; level++) {
   for (const r of compile(catalog, { ...base, level }).rules) {
