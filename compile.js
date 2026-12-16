@@ -1,6 +1,6 @@
 // Turns builder settings into a Pyre Loot Filter filter.json (schema v3, first matching rule wins),
 // and evaluates items against it the way the plugin does, for the simulator.
-import { TIERS, LEVELS, THEMES, VANILLA } from './catalog.js';
+import { TIERS, LEVELS, THEMES, VANILLA, BEAMS, TIER_BEAMS } from './catalog.js';
 
 const MAX_VALUES = 64; // Pyre rejects condition arrays longer than this
 export const STYLED = ['S', 'A', 'N', 'B', 'SHOW'];
@@ -49,8 +49,12 @@ const KIND_OF = Object.fromEntries(KINDS.flatMap(k => k.rarities.map(r => [r, k.
 export const kindsOf = conditions => [...new Set(list(conditions?.rarity ?? []).map(r => KIND_OF[r]).filter(Boolean))];
 
 export const merge = (base, edit = {}) => {
-  const icon = 'icon' in edit ? edit.icon : base.icon;
-  return { ...base, ...edit, icon: icon && { ...(base.icon ?? {}), ...icon } };
+  const out = { ...base, ...edit };
+  for (const k of ['icon', 'beam']) {
+    const v = k in edit ? edit[k] : base[k];
+    out[k] = v && { ...(base[k] ?? {}), ...v };
+  }
+  return out;
 };
 
 // An entry's own look: the row's built-in one, the player's row edit, then the item's edit on top.
@@ -60,19 +64,21 @@ export function entryLook(state, group, code, tier) {
   if (!layers.length) return null;
   return layers.reduce((under, over) => {
     const out = { ...under, ...over };
-    if (under.icon && over.icon) out.icon = { ...under.icon, ...over.icon };
+    for (const k of ['icon', 'beam']) if (under[k] && over[k]) out[k] = { ...under[k], ...over[k] };
     return out;
   }, {});
 }
 
 const SHADE = { item: 1, deep: 0.55 };
 // A style with its 'item' and 'deep' colours filled in from the item's game colour (grey when unknown).
-export function paint(style, tint) {
+// A beam colour of 'item' takes `beam` (the rule's kind or category beam colour), else the item's.
+export function paint(style, tint, beam) {
   const out = { ...style };
   for (const key of ['text', 'border', 'background']) {
     const shade = SHADE[out[key]];
     if (shade) out[key] = '#' + (VANILLA[tint] ?? VANILLA.gray).slice(1).replace(/../g, h => Math.round(parseInt(h, 16) * shade).toString(16).padStart(2, '0'));
   }
+  if (out.beam?.color === 'item') out.beam = { ...out.beam, color: beam ?? BEAMS[tint] ?? VANILLA[tint] ?? '#ffffff' };
   return out;
 }
 
@@ -81,7 +87,7 @@ export function effectiveStyles(state, kind) {
   const theme = (THEMES.find(t => t.id === state.theme) ?? THEMES[0]).styles;
   const out = {};
   for (const tier of STYLED) {
-    out[tier] = merge(theme[tier], state.styleEdits?.[tier]);
+    out[tier] = merge({ beam: TIER_BEAMS[tier] ?? null, ...theme[tier] }, state.styleEdits?.[tier]);
     if (kind) out[tier] = merge(out[tier], state.rarityEdits?.[kind]?.[tier]);
   }
   return out;
@@ -118,34 +124,40 @@ function decorate(block, style) {
   if (style.icon) {
     block.minimapIcon = { shape: style.icon.shape, borderColor: rgba(style.icon.border), fillColor: rgba(style.icon.fill), size: style.icon.size };
   }
+  if (style.beam) block.lightBeam = { color: rgba(style.beam.color), width: style.beam.width, height: style.beam.height };
   return block;
 }
 
-function rule(tier, ruleName, conditions, styles, look, tint) {
+function rule(tier, ruleName, conditions, styles, look, tint, beam) {
   const block = { ruleName, conditions };
-  return tier === 'HIDE' ? { hide: block } : { show: decorate(block, paint(look ? merge(styles[tier], look) : styles[tier], tint)) };
+  return tier === 'HIDE' ? { hide: block } : { show: decorate(block, paint(look ? merge(styles[tier], look) : styles[tier], tint, beam)) };
 }
 
 // One rule, styled for the rarities it checks. A rule spanning kinds that look different is split per kind.
-// `tint` names the game colour of what the rule matches, where its rarity does not say.
-function emit(rules, tier, ruleName, conditions, state, styles, look = null, tint) {
+// `tint` names the game colour of what the rule matches, where its rarity does not say; `beam` its category's beam colour.
+function emit(rules, tier, ruleName, conditions, state, styles, look = null, tint, beam) {
   const kinds = tier === 'HIDE' ? [] : kindsOf(conditions);
   const tintOf = k => (!k || k === 'base' ? tint : k);
-  if (kinds.length < 2) return rules.push(rule(tier, ruleName, conditions, styles(kinds[0]), look, tintOf(kinds[0])));
+  const beamOf = k => BEAMS[k] ?? beam;
+  if (kinds.length < 2) return rules.push(rule(tier, ruleName, conditions, styles(kinds[0]), look, tintOf(kinds[0]), beamOf(kinds[0])));
   const edited = kinds.filter(k => Object.keys(state.rarityEdits?.[k]?.[tier] ?? {}).length);
   const merged = merge(styles()[tier], look ?? {});
-  if (!edited.length && !['text', 'border', 'background'].some(key => merged[key] in SHADE)) {
-    return rules.push(rule(tier, ruleName, conditions, styles(kinds[0]), look, tint));
+  const beams = merged.beam?.color === 'item' && new Set(kinds.map(beamOf)).size > 1;
+  if (!edited.length && !beams && !['text', 'border', 'background'].some(key => merged[key] in SHADE)) {
+    return rules.push(rule(tier, ruleName, conditions, styles(kinds[0]), look, tint, beamOf(kinds[0])));
   }
   for (const k of kinds) {
     const rarity = list(conditions.rarity).filter(r => KIND_OF[r] === k);
-    rules.push(rule(tier, ruleName, { ...conditions, rarity: rarity.length === 1 ? rarity[0] : rarity }, styles(k), look, tintOf(k)));
+    rules.push(rule(tier, ruleName, { ...conditions, rarity: rarity.length === 1 ? rarity[0] : rarity }, styles(k), look, tintOf(k), beamOf(k)));
   }
 }
 
 // A pick without a rarity borrows the colour of the builder row that lists its code.
 export const pickTint = (catalog, pick) => pick.rarity
   || catalog.flatMap(c => c.groups).find(g => !g.rarity && g.codes?.includes(pick.code))?.look;
+// And the beam colour of that row's category, so a picked rune beams like the Runes rows.
+export const pickBeam = (catalog, pick) => pick.rarity ? undefined
+  : catalog.find(c => c.groups.some(g => !g.rarity && g.codes?.includes(pick.code)))?.beam;
 
 const chunk = (list, size) => Array.from({ length: Math.ceil(list.length / size) }, (_, i) => list.slice(i * size, i * size + size));
 
@@ -170,7 +182,7 @@ export function compile(catalog, state) {
   const tierName = id => TIERS.find(t => t.id === id).name;
 
   for (const pick of state.picks) {
-    emit(rules, pick.tier, `My pick: ${pick.label}`, pickConditions(pick), state, styles, null, pickTint(catalog, pick));
+    emit(rules, pick.tier, `My pick: ${pick.label}`, pickConditions(pick), state, styles, null, pickTint(catalog, pick), pickBeam(catalog, pick));
   }
   // Rules kept from a filter the builder did not make, exactly as they were.
   rules.push(...(state.imported?.rules ?? []));
@@ -186,7 +198,7 @@ export function compile(catalog, state) {
     const flush = () => {
       for (const { tier, also, look, tint, codes } of byTier.values()) {
         for (const part of chunk([...new Set(codes)], MAX_VALUES)) {
-          emit(rules, tier, `${category.label}: ${tierName(tier)}${look ? ' · own look' : ''}`, { code: part.length === 1 ? part[0] : part, ...also }, state, styles, look, tint);
+          emit(rules, tier, `${category.label}: ${tierName(tier)}${look ? ' · own look' : ''}`, { code: part.length === 1 ? part[0] : part, ...also }, state, styles, look, tint, category.beam);
         }
       }
       byTier.clear();
@@ -211,7 +223,7 @@ export function compile(catalog, state) {
         // Preset +2 hides must leave ethereal bases to their socket and base rules.
         const keepEth = tier === 'HIDE' && !(group.id in state.overrides) && ['skill-2', 'amazon-2'].includes(group.id);
         const when = keepEth ? { ...group.when, ethereal: false } : group.when;
-        emit(rules, tier, `${category.label}: ${group.label}`, when, state, styles, entryLook(state, group, undefined, tier), group.look);
+        emit(rules, tier, `${category.label}: ${group.label}`, when, state, styles, entryLook(state, group, undefined, tier), group.look, category.beam);
       }
     }
     flush();

@@ -10,8 +10,9 @@ const catalog = buildCatalog(data);
 const known = code => code in data.misc || code in data.bases;
 const SHAPES = ['circle', 'square', 'diamond', 'triangle', 'triangleDown', 'star', 'spark', 'kite', 'hexagon', 'cross', 'chevron', 'bullseye'];
 const CONDITIONS = new Set(['code', 'baseName', 'itemType', 'tier', 'rarity', 'quantity', 'itemLevel', 'sockets', 'ethereal', 'identified', 'sellPrice', 'stats']);
-const BLOCK = new Set(['ruleName', 'conditions', 'continue', 'name', 'tooltip', 'dropSound', 'minimapIcon']);
+const BLOCK = new Set(['ruleName', 'conditions', 'continue', 'name', 'tooltip', 'dropSound', 'minimapIcon', 'lightBeam']);
 const RGBA = /^RGBA\(\d{1,3}, \d{1,3}, \d{1,3}, (0|1|0?\.\d+)\)$/;
+const RGBA_PARTS = /^RGBA\((\d{1,3}), (\d{1,3}), (\d{1,3}), (0|1|0?\.\d+)\)$/;
 const list = v => (Array.isArray(v) ? v : [v]);
 
 const ids = new Set();
@@ -45,6 +46,13 @@ function validate(filter) {
       assert(block.minimapIcon.size >= 4 && block.minimapIcon.size <= 128);
       assert.match(block.minimapIcon.fillColor, RGBA);
     }
+    // The in-house plugin's beam (d2r-tools loot-filter profile.cpp, view.cpp): RGBA colour, sizes 1 to 1024.
+    if (block.lightBeam) {
+      assert.equal(keys[0], 'show', `${block.ruleName}: beam on a hidden drop`);
+      const [r, g, b] = block.lightBeam.color.match(RGBA_PARTS)?.slice(1).map(Number) ?? [];
+      assert([r, g, b].every(n => n <= 255), `${block.ruleName}: beam colour ${block.lightBeam.color}`);
+      for (const k of ['width', 'height']) assert(Number.isInteger(block.lightBeam[k]) && block.lightBeam[k] >= 1 && block.lightBeam[k] <= 1024, `${block.ruleName}: beam ${k}`);
+    }
   }
 }
 
@@ -57,6 +65,32 @@ const counts = LEVELS.map((_, level) => {
   return filter.rules.filter(r => r.hide).length;
 });
 for (let i = 1; i < counts.length; i++) assert(counts[i] >= counts[i - 1], 'stricter levels must not hide fewer rules');
+
+// Beams as the shipped PD2R presets have them (PD2R tools/tests/test_pyre_profiles.py): by icon tier, none on Good or hides.
+const beamSizes = { 24: [12, 300], 18: [8, 180], 10: [4, 100] };
+const beamOf = (filter, name) => filter.rules.map(r => r.show).find(b => b?.ruleName === name)?.lightBeam;
+for (let level = 0; level < LEVELS.length; level++) {
+  for (const r of compile(catalog, { ...base, level }).rules) {
+    const block = r.show ?? r.hide, size = beamSizes[block.minimapIcon?.size];
+    if (r.show && size) assert.deepEqual([block.lightBeam.width, block.lightBeam.height], size, block.ruleName);
+    else assert.equal(block.lightBeam, undefined, block.ruleName);
+  }
+}
+const plainBeams = compile(catalog, { ...base, level: 3 });
+assert.equal(beamOf(plainBeams, 'Runes: Chase').color, 'RGBA(255, 140, 0, 1)');
+assert.equal(beamOf(plainBeams, 'Maps: Notable · own look').color, 'RGBA(190, 90, 255, 1)');
+assert.equal(beamOf(plainBeams, 'Charms, jewels & jewelry: Torches').color, 'RGBA(255, 200, 40, 1)');
+// Beam edits: a tier off, a row's own colour and size, an item's own colour; and picks beam like their row.
+const edited = compile(catalog, { ...base, level: 3, styleEdits: { S: { beam: null }, B: { beam: { color: '#102030', width: 2, height: 50 } } },
+  rowLooks: { 'runes-high': { beam: { color: '#00ff00', width: 30, height: 1024 } } },
+  itemLooks: { r20: { beam: { color: '#0000ff' } } },
+  picks: [{ code: 'r30', label: 'Ber', tier: 'A', ethereal: false, sockets: 0, rarity: '' }] });
+validate(edited);
+assert(edited.rules.every(r => r.hide || r.show.minimapIcon?.size !== 24 || !r.show.lightBeam === !r.show.ruleName.startsWith('Runes:')), 'Chase beams off but for own looks');
+assert.deepEqual(beamOf(edited, 'Runes: Chase · own look'), { color: 'RGBA(0, 255, 0, 1)', width: 30, height: 1024 });
+assert(edited.rules.some(r => r.show?.lightBeam?.color === 'RGBA(0, 0, 255, 1)' && list(r.show.conditions.code).includes('r20')));
+assert.deepEqual(beamOf(edited, 'Gems: Good'), { color: 'RGBA(16, 32, 48, 1)', width: 2, height: 50 });
+assert.equal(beamOf(edited, 'My pick: Ber').color, 'RGBA(255, 140, 0, 1)');
 
 // Stricter never shows something an easier level hid.
 const order = ['S', 'A', 'N', 'B', 'SHOW', 'HIDE'];
@@ -313,6 +347,19 @@ delete unsigned.builder.fingerprint;
 assert.equal(reopen(unsigned).kept, manual.rules.length);
 assert.equal(reopen(unsigned, catalog, () => true).settings.level, 4);
 for (const version of [1, 2]) assert.throws(() => reopen({ ...generated, version }));
+// The shipped presets carry beams under their beamless fingerprint (PD2R #3465): unchanged builder output still links.
+const beamless = f => ({ ...f, rules: f.rules.map(r => Object.fromEntries(Object.entries(r).map(([a, { lightBeam, ...b }]) => [a, b]))) });
+const { builder: _, ...plain } = generated;
+const stale = { ...plain, builder: exportFilter(beamless(plain), settings).builder };
+assert(stale.rules.some(r => r.show?.lightBeam) && stale.builder.fingerprint !== generated.builder.fingerprint);
+assert(reopen(stale).linked);
+const staleEdit = structuredClone(stale);
+staleEdit.rules.find(r => r.show?.lightBeam).show.lightBeam.width = 99;
+assert.equal(reopen(staleEdit).kept, stale.rules.length);
+// Unsigned files from before beams still link; their kept settings now export with beams.
+const legacy = beamless(structuredClone(generated));
+delete legacy.builder.fingerprint;
+assert(reopen(legacy).linked);
 
 // Worst case the app allows (200 picks, 2900 kept rules, every rarity and every item looked) stays under Pyre's 4096 rules.
 const allKinds = Object.fromEntries(['unique', 'set', 'rare', 'crafted', 'magic', 'base'].map(k => [k, Object.fromEntries(['S', 'A', 'N', 'B', 'SHOW'].map(t => [t, { sound: 'Filter01' }]))]));

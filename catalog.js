@@ -122,7 +122,7 @@ export function buildCatalog(data) {
 
   const categories = [
     {
-      id: 'runes', label: 'Runes', blurb: 'Runes in bands from Zod down to El. Expand a band to tier single runes.',
+      id: 'runes', label: 'Runes', beam: '#ff8c00', blurb: 'Runes in bands from Zod down to El. Expand a band to tier single runes.',
       groups: RUNE_BANDS.map(([id, label, from, to, t, s]) => {
         const list = Array.from({ length: to - from + 1 }, (_, i) => 'r' + String(to - i).padStart(2, '0')); // highest first
         const short = c => name(c).replace(/ Rune$/, '');
@@ -130,7 +130,7 @@ export function buildCatalog(data) {
       }),
     },
     {
-      id: 'currency', label: 'Orbs & currency', blurb: 'PD2 crafting currency: orbs, shards, puzzle pieces and infusions.',
+      id: 'currency', label: 'Orbs & currency', beam: '#00dcff', blurb: 'PD2 crafting currency: orbs, shards, puzzle pieces and infusions.',
       groups: [
         codes('cur-pinnacle', 'Pinnacle currency', ['lbox', 'cwss'], 'S', {}, 'crafted'),
         codes('cur-map', 'Map orbs', ['upmp', 'fort', 'scou'], 'A', {}, 'crafted'),
@@ -144,7 +144,7 @@ export function buildCatalog(data) {
       ],
     },
     {
-      id: 'ubers', label: 'Ubers & bosses', blurb: 'Keys, organs, essences and pinnacle boss pieces.',
+      id: 'ubers', label: 'Ubers & bosses', beam: '#ff2828', blurb: 'Keys, organs, essences and pinnacle boss pieces.',
       groups: [
         codes('dclone', 'Diablo Clone pieces', ['dcma', 'dcbl', 'dcho', 'dcso'], 'S', {}, 'unique'),
         codes('rathma', 'Rathma and Lilith pieces', ['rtma', 'rtmo', 'rtmv', 'llmr', 'lsvl'], 'S', {}, 'unique'),
@@ -162,7 +162,7 @@ export function buildCatalog(data) {
       ],
     },
     {
-      id: 'maps', label: 'Maps', blurb: 'Map drops by tier. Rarity does not change these rows.',
+      id: 'maps', label: 'Maps', beam: '#be5aff', blurb: 'Map drops by tier. Rarity does not change these rows.',
       groups: [
         maps('t3m', 'Tier 3 maps'),
         maps('t2m', 'Tier 2 maps'),
@@ -347,6 +347,11 @@ export function buildCatalog(data) {
 
 // The game's own name colours. Looks keep them so a drop still reads as unique, set, rare and so on.
 export const VANILLA = { unique: '#c7b377', set: '#1eff00', rare: '#ffff64', magic: '#7878ff', crafted: '#ffa800', rune: '#ffa800', gray: '#9a9a9a', normal: '#ffffff', superior: '#ffffff', inferior: '#9a9a9a', gold: '#ffffff', 'potion-r': '#e070e0', 'potion-h': '#ffffff' };
+
+// Light beams, as in the shipped PD2R presets: a beam colour per rarity kind (compile.js KINDS), or the category's
+// own `beam`, else the item's game colour. Every theme beams Chase, High Value and Notable drops by tier.
+export const BEAMS = { unique: '#ffc828', set: '#1eff00', rare: '#ffff64', crafted: '#ffff64', magic: '#6e6eff', base: '#ffffff' };
+export const TIER_BEAMS = { S: { color: 'item', width: 12, height: 300 }, A: { color: 'item', width: 8, height: 180 }, N: { color: 'item', width: 4, height: 100 } };
 
 // Colour presets for Looks & sounds. A theme colour of 'item' is the item's own game colour and 'deep' a darker
 // shade of it (compile.js paint). The Resurrected themes are built on those; the FilterBlade styles use the

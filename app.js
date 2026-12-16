@@ -1,5 +1,5 @@
-import { TIERS, LEVELS, THEMES, VANILLA, buildCatalog, upgradeLevel, upgradeRows } from './catalog.js';
-import { visibleBase, BASE_RARITY, KINDS, STYLED, alsoOf, baseOpts, compile, effectiveStyles, entryLook, evaluate, goldOf, labelName, labelProblem, matches, merge, itemKey, itemTierOf, paint, pickTint, kindsOf, presetTier, tierOf } from './compile.js';
+import { TIERS, LEVELS, THEMES, VANILLA, BEAMS, buildCatalog, upgradeLevel, upgradeRows } from './catalog.js';
+import { visibleBase, BASE_RARITY, KINDS, STYLED, alsoOf, baseOpts, compile, effectiveStyles, entryLook, evaluate, goldOf, labelName, labelProblem, matches, merge, itemKey, itemTierOf, paint, pickTint, pickBeam, kindsOf, presetTier, tierOf } from './compile.js';
 import * as checks from './conditions.js';
 import { exportFilter, importFilter } from './filter-file.js';
 import * as game from './game-folder.js';
@@ -14,7 +14,7 @@ const $ = sel => document.querySelector(sel);
 const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const uid = () => Math.random().toString(36).slice(2);
 
-let data, catalog, groupsById, groupOfCode, state, styles, view = 'runes', search = '';
+let data, catalog, groupsById, groupOfCode, beamOfGroup, state, styles, view = 'runes', search = '';
 const expanded = new Set();
 const openOpts = new Set(); // base rows whose options are showing
 let tierEdit = null; // tier whose style editor is open inside a category view
@@ -108,6 +108,13 @@ function cleanEdit(r) {
       ? { shape: r.icon.shape, size: Math.min(128, Math.max(4, Math.round(r.icon.size) || 10)), fill: hex(r.icon.fill) || '#ffffff', border: hex(r.icon.border) || '#000000' }
       : null;
   }
+  // The plugin's beam: a colour (or the item's, 'item') and a width and height of 1 to 1024.
+  if ('beam' in r) {
+    const size = (v, d) => Math.min(1024, Math.max(1, Math.round(v) || d));
+    e.beam = r.beam && typeof r.beam === 'object'
+      ? { color: r.beam.color === 'item' ? 'item' : hex(r.beam.color) || 'item', width: size(r.beam.width, 4), height: size(r.beam.height, 100) }
+      : null;
+  }
   return e;
 }
 
@@ -180,12 +187,17 @@ function iconSvg(icon, px = 18) {
 
 const alphaHex = a => Math.round((a ?? 0.85) * 255).toString(16).padStart(2, '0');
 
-function dropLabel(text, look, tier, st = styles) {
+// The ground preview draws a beam as a thin line of its colour behind the minimap icon.
+const beamIco = (svg, beam) => (beam
+  ? `<span class="ico beam" style="--beam:${cssColor(beam.color)}" title="Light beam ${beam.width} by ${beam.height}">${svg}</span>`
+  : `<span class="ico">${svg}</span>`);
+
+function dropLabel(text, look, tier, st = styles, beam) {
   if (tier === 'HIDE') return `<span class="drop is-hidden">${esc(text)}</span><span class="ico"></span>`;
-  const s = paint(st[tier], look), css = [`color:${s.text || VANILLA[look] || '#fff'}`];
+  const s = paint(st[tier], look, beam), css = [`color:${s.text || VANILLA[look] || '#fff'}`];
   if (s.border) css.push(`border-color:${s.border}`);
   if (s.background) css.push(`background:${s.background}${alphaHex(s.bgAlpha)}`);
-  return `<span class="drop${s.name ? ' named' : ''}" style="${css.join(';')}">${esc(s.name || text)}</span><span class="ico">${iconSvg(s.icon)}</span>`;
+  return `<span class="drop${s.name ? ' named' : ''}" style="${css.join(';')}">${esc(s.name || text)}</span>${beamIco(iconSvg(s.icon), s.beam)}`;
 }
 
 function tierPicker(name, current, label) {
@@ -196,6 +208,7 @@ function tierPicker(name, current, label) {
 // What a row's item is called: unique and set rows name the items on the base, other rows the base.
 const itemName = (group, code) => (group.rarity && data[group.rarity + 's'][code]?.join(' / ')) || (itemByCode(code)?.n ?? code);
 const groupSample = group => group.sample ?? (group.rarity ? data[group.rarity + 's'][group.codes[0]]?.[0] : null) ?? itemByCode(group.codes[0])?.n ?? group.label;
+const groupBeam = group => { const k = kindsOf(group.when ?? alsoOf(group, state)); return BEAMS[k[0]] ?? beamOfGroup.get(group.id); };
 const kindStyles = kind => (kind ? effectiveStyles(state, kind) : styles);
 // A row covering exactly one rarity kind previews that kind's look.
 const groupStyles = group => { const k = kindsOf(group.when ?? alsoOf(group, state)); return kindStyles(k.length === 1 ? k[0] : ''); };
@@ -209,7 +222,7 @@ const entryStyles = (group, code) => {
 const entryOf = key => { const [kind, id] = key.split(':'); return kind === 'item' ? { group: groupOfCode.get(id), code: id.split('@')[0] } : { group: groupsById.get(id), code: null }; };
 const storeId = (group, code) => (code ? itemKey(group, code) : group.id);
 const lookStore = code => (code ? state.itemLooks : state.rowLooks);
-const lookBtn = (key, text, look, tier, st, name) => `<button class="label-cell look-btn" type="button" data-look="${esc(key)}" aria-expanded="${lookOpen === key}" aria-label="${esc(name)}: change this look" title="Change this look">${dropLabel(text, look, tier, st)}</button>`;
+const lookBtn = (key, text, look, tier, st, name, beam) => `<button class="label-cell look-btn" type="button" data-look="${esc(key)}" aria-expanded="${lookOpen === key}" aria-label="${esc(name)}: change this look" title="Change this look">${dropLabel(text, look, tier, st, beam)}</button>`;
 
 function groupDetail(group) {
   if (group.codes) {
@@ -236,7 +249,7 @@ function rowHtml(group) {
   const preset = TIERS.find(t => t.id === presetTier(group, state.level)).name;
   const many = group.codes?.length > 1, open = expanded.has(group.id);
   return `<li class="row${changed ? ' changed' : ''}${open ? ' open' : ''}" data-group="${group.id}">
-    ${lookBtn('row:' + group.id, groupSample(group), group.look, tier, entryStyles(group), group.label)}
+    ${lookBtn('row:' + group.id, groupSample(group), group.look, tier, entryStyles(group), group.label, groupBeam(group))}
     <div class="row-name"><b>${esc(group.label)}</b>${rowLook ? '<span class="badge look-badge">Own look</span>' : ''}</div>
     <div class="row-tools">${tierPicker('g-' + group.id, tier, group.label)}
       <button class="reset" type="button" data-reset="${group.id}" aria-label="Reset ${esc(group.label)} to ${preset}" title="Back to ${preset} for every item, with default options and looks">↺</button></div>
@@ -297,13 +310,13 @@ function itemsHtml(group, groupTier) {
     <ul>${group.codes.map(code => {
       const id = itemKey(group, code), own = id in state.itemOverrides, tier = itemTierOf(group, code, state), name = itemName(group, code), key = 'item:' + id;
       return `<li class="item${own ? ' own' : ''}" data-code="${esc(id)}">
-        <div class="item-name">${lookBtn(key, name, group.look, tier, entryStyles(group, code), name)}
+        <div class="item-name">${lookBtn(key, name, group.look, tier, entryStyles(group, code), name, groupBeam(group))}
           <span class="badge">${own ? 'Own tier' : 'In group'}</span>${id in state.itemLooks ? '<span class="badge look-badge">Own look</span>' : ''}${group.rarity ? `<small>${esc(itemByCode(code)?.n ?? code)}</small>` : ''}</div>
         ${tierPicker('i-' + id, tier, name)}</li>${lookOpen === key ? `<li class="entry-wrap">${entryEditor(key)}</li>` : ''}`;
     }).join('')}</ul></div>`;
 }
 
-const FIELD_NAMES = { name: 'Label text', text: 'Text colour', border: 'Border', background: 'Background', bgAlpha: 'Background opacity', sound: 'Drop sound', icon: 'Minimap icon' };
+const FIELD_NAMES = { name: 'Label text', text: 'Text colour', border: 'Border', background: 'Background', bgAlpha: 'Background opacity', sound: 'Drop sound', icon: 'Minimap icon', beam: 'Light beam' };
 
 // The own-look editor for one row or item. Only changed fields are kept; the rest follow the tier.
 function entryEditor(key) {
@@ -335,7 +348,7 @@ function nameCtl(id, value, placeholder, row) {
 
 const entryGround = key => {
   const { group, code } = entryOf(key), tier = code ? itemTierOf(group, code, state) : tierOf(group, state);
-  return `<span class="label-cell">${dropLabel(code ? itemName(group, code) : groupSample(group), group.look, tier, entryStyles(group, code))}</span>`;
+  return `<span class="label-cell">${dropLabel(code ? itemName(group, code) : groupSample(group), group.look, tier, entryStyles(group, code), groupBeam(group))}</span>`;
 };
 
 
@@ -369,7 +382,7 @@ function tierBars(cat) {
       ${tiers.map(t => {
         const { group } = used.get(t), { name, hint } = TIERS.find(x => x.id === t);
         return `<button class="tl-item${t === open ? ' open' : ''}" type="button" style="--c:var(--t-${t})" data-edit-tier="${t}" aria-expanded="${t === open}" aria-label="Edit the ${esc(name)} look and sound" title="${esc(`${name}: ${hint}. Click to edit its look and sound.`)}">
-          <span class="tl-name">${esc(name)}</span>${dropLabel(groupSample(group), group.look, t, groupStyles(group))}</button>`;
+          <span class="tl-name">${esc(name)}</span>${dropLabel(groupSample(group), group.look, t, groupStyles(group), groupBeam(group))}</button>`;
       }).join('')}
     </div>
     ${open ? `<section class="inline-look" style="--c:var(--t-${open})" aria-label="${esc(tier.name)} style">
@@ -452,6 +465,9 @@ function lookSection(id) {
         ${controlsHtml(id, st, t.name)}</section>`;
 }
 
+// Slider captions, updated while dragging.
+const SLIDERS = { size: st => `Icon size ${st.icon.size}px`, beamWidth: st => `Beam width ${st.beam.width}px`, beamHeight: st => `Beam height ${st.beam.height}px` };
+
 function controlsHtml(id, st, name) {
   return `<div class="controls">
           ${colorCtl('text', 'Text colour', 'Use game colour', st.text)}
@@ -466,6 +482,12 @@ function controlsHtml(id, st, name) {
           ${st.icon ? `<label class="ctl">Icon size ${st.icon.size}px <input type="range" min="4" max="32" step="1" value="${st.icon.size}" data-style="size"></label>
           <div class="ctl">Icon colours <span class="inline"><input type="color" value="${st.icon.fill}" data-style="fill" aria-label="Icon fill"> fill
             <input type="color" value="${st.icon.border}" data-style="iconBorder" aria-label="Icon outline"> outline</span></div>` : ''}
+          <div class="ctl">Light beam <label class="inline"><input type="checkbox" data-style="beam" ${st.beam ? 'checked' : ''}> Beam on the ground</label></div>
+          ${st.beam ? `<div class="ctl">Beam colour${st.beam.color === 'item' ? ' (follows item colour)' : ''}<span class="inline">
+            <input type="color" value="${st.beam.color === 'item' ? '#ffffff' : st.beam.color}" data-style="beamColor" ${st.beam.color === 'item' ? 'disabled' : ''} aria-label="Beam colour">
+            <label class="inline"><input type="checkbox" data-style="beamItem" ${st.beam.color === 'item' ? 'checked' : ''}> Use item colour</label></span></div>
+          <label class="ctl">${SLIDERS.beamWidth(st)} <input type="range" min="1" max="64" step="1" value="${st.beam.width}" data-style="beamWidth"></label>
+          <label class="ctl">${SLIDERS.beamHeight(st)} <input type="range" min="10" max="1024" step="10" value="${st.beam.height}" data-style="beamHeight"></label>` : ''}
         </div>`;
 }
 
@@ -501,17 +523,22 @@ function editStyle(el, live = false) {
   else if (key === 'size') e.icon = { ...icon(), size: Number(el.value) };
   else if (key === 'fill') e.icon = { ...icon(), fill: el.value };
   else if (key === 'iconBorder') e.icon = { ...icon(), border: el.value };
+  else if (key === 'beam') e.beam = el.checked ? { color: 'item', width: 4, height: 100, ...cur.beam } : null;
+  else if (key === 'beamItem') e.beam = { ...cur.beam, color: el.checked ? 'item' : '#ffffff' };
+  else if (key === 'beamColor') e.beam = { ...cur.beam, color: el.value };
+  else if (key === 'beamWidth') e.beam = { ...cur.beam, width: Number(el.value) };
+  else if (key === 'beamHeight') e.beam = { ...cur.beam, height: Number(el.value) };
   else e[key] = el.value;
   styles = effectiveStyles(state);
   if (entry && live) {
     el.closest('.entry-look').querySelector('.ground').innerHTML = entryGround(entryKey);
-    if (key === 'size') el.closest('label.ctl').firstChild.textContent = `Icon size ${entryStyles(entry.group, entry.code)[tier].icon.size}px `;
+    if (key in SLIDERS) el.closest('label.ctl').firstChild.textContent = `${SLIDERS[key](entryStyles(entry.group, entry.code)[tier])} `;
   } else if (entry) {
     refreshRow(entry.group.id, `[data-entry="${entryKey}"] [data-style="${key}"], [data-entry="${entryKey}"] [data-style-off="${key}"]`);
   } else if (live) {
     // Keep the slider or colour picker focused while dragging: only repaint the preview strip.
     el.closest('.look').querySelector('.ground').innerHTML = groundHtml(tier);
-    if (key === 'size') el.closest('label.ctl').firstChild.textContent = `Icon size ${kindStyles(lookKind)[tier].icon.size}px `;
+    if (key in SLIDERS) el.closest('label.ctl').firstChild.textContent = `${SLIDERS[key](kindStyles(lookKind)[tier])} `;
   } else {
     renderView();
     document.querySelector(`[data-tier="${tier}"] [data-style="${key}"], [data-tier="${tier}"] [data-style-off="${key}"]`)?.focus();
@@ -550,7 +577,7 @@ function pickRow(p) {
   const item = itemByCode(p.code);
   const text = (p.ethereal ? 'Ethereal ' : '') + p.label + (p.sockets ? ` [${p.sockets}+]` : '');
   return `<li class="row" data-pick="${p.id}">
-    <div class="label-cell">${dropLabel(text, pickTint(catalog, p) ?? (p.ethereal || p.sockets ? 'gray' : 'normal'), p.tier)}</div>
+    <div class="label-cell">${dropLabel(text, pickTint(catalog, p) ?? (p.ethereal || p.sockets ? 'gray' : 'normal'), p.tier, styles, pickBeam(catalog, p))}</div>
     <div class="row-name"><b>${esc(p.label)}</b><small>${esc(p.code)} · ${esc(typeName(item.t))}${item.tier ? ' · ' + item.tier : ''}</small></div>
     <div class="row-tools">${tierPicker('p-' + p.id, p.tier, p.label)}</div>
     <div class="pick-opts">
@@ -677,7 +704,9 @@ function simLabel(item, result) {
   if (tt.borderColor) css.push(`border-color:${cssColor(tt.borderColor)}`);
   if (tt.backgroundColor) css.push(`background:${cssColor(tt.backgroundColor)}`);
   const icon = r?.minimapIcon && result.visible ? iconSvg({ shape: r.minimapIcon.shape, size: r.minimapIcon.size, fill: r.minimapIcon.fillColor, border: r.minimapIcon.borderColor }, 14) : '';
-  return `<button class="sim-drop${result.visible ? '' : ' is-hidden'}${sim.selected === item.id ? ' selected' : ''}" type="button" data-sim="${item.id}" style="${css.join(';')}">${esc(result.visible && r?.name ? r.name : nameOf(item))}${icon ? `<span class="sim-ico">${icon}</span>` : ''}</button>`;
+  const beam = result.visible && r?.lightBeam;
+  const ico = beam ? `<span class="sim-ico beam" style="--beam:${cssColor(beam.color)}" title="Light beam">${icon}</span>` : icon ? `<span class="sim-ico">${icon}</span>` : '';
+  return `<button class="sim-drop${result.visible ? '' : ' is-hidden'}${sim.selected === item.id ? ' selected' : ''}" type="button" data-sim="${item.id}" style="${css.join(';')}">${esc(result.visible && r?.name ? r.name : nameOf(item))}${ico}</button>`;
 }
 
 function simulateView() {
@@ -1181,6 +1210,7 @@ async function start() {
   }
   catalog = buildCatalog(data);
   groupsById = new Map(catalog.flatMap(c => c.groups).map(g => [g.id, g]));
+  beamOfGroup = new Map(catalog.flatMap(c => c.groups.map(g => [g.id, c.beam])));
   groupOfCode = new Map(catalog.flatMap(c => c.groups).flatMap(g => (g.codes ?? []).map(code => [itemKey(g, code), g])));
   state = loadState();
   styles = effectiveStyles(state);
