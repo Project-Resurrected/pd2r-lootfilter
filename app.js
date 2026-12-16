@@ -1,5 +1,5 @@
-import { TIERS, LEVELS, THEMES, VANILLA, BEAMS, buildCatalog, upgradeLevel, upgradeRows } from './catalog.js';
-import { visibleBase, BASE_RARITY, KINDS, STYLED, alsoOf, baseOpts, compile, effectiveStyles, entryLook, evaluate, goldOf, labelName, labelProblem, matches, merge, itemKey, itemTierOf, paint, pickTint, pickBeam, kindsOf, presetTier, tierOf } from './compile.js';
+import { TIERS, LEVELS, THEMES, VANILLA, BEAMS, BEAM_LIMITS, buildCatalog, upgradeLevel, upgradeRows } from './catalog.js';
+import { visibleBase, BASE_RARITY, KINDS, STYLED, alsoOf, baseOpts, compile, effectiveStyles, entryLook, evaluate, goldOf, labelName, labelProblem, matches, merge, itemKey, itemTierOf, paint, pickTint, pickBeam, kindsOf, beamSize, presetTier, tierOf } from './compile.js';
 import * as checks from './conditions.js';
 import { exportFilter, importFilter } from './filter-file.js';
 import * as game from './game-folder.js';
@@ -108,11 +108,10 @@ function cleanEdit(r) {
       ? { shape: r.icon.shape, size: Math.min(128, Math.max(4, Math.round(r.icon.size) || 10)), fill: hex(r.icon.fill) || '#ffffff', border: hex(r.icon.border) || '#000000' }
       : null;
   }
-  // The plugin's beam: a colour (or the item's, 'item') and a width and height of 1 to 1024.
+  // The plugin's beam: a colour (or the item's, 'item') and a width and height within BEAM_LIMITS.
   if ('beam' in r) {
-    const size = (v, d) => Math.min(1024, Math.max(1, Math.round(v) || d));
     e.beam = r.beam && typeof r.beam === 'object'
-      ? { color: r.beam.color === 'item' ? 'item' : hex(r.beam.color) || 'item', width: size(r.beam.width, 39), height: size(r.beam.height, 330) }
+      ? { color: r.beam.color === 'item' ? 'item' : hex(r.beam.color) || 'item', width: beamSize('width', r.beam.width), height: beamSize('height', r.beam.height) }
       : null;
   }
   return e;
@@ -486,8 +485,8 @@ function controlsHtml(id, st, name) {
           ${st.beam ? `<div class="ctl">Beam colour${st.beam.color === 'item' ? ' (follows item colour)' : ''}<span class="inline">
             <input type="color" value="${st.beam.color === 'item' ? '#ffffff' : st.beam.color}" data-style="beamColor" ${st.beam.color === 'item' ? 'disabled' : ''} aria-label="Beam colour">
             <label class="inline"><input type="checkbox" data-style="beamItem" ${st.beam.color === 'item' ? 'checked' : ''}> Use item colour</label></span></div>
-          <label class="ctl">${SLIDERS.beamWidth(st)} <input type="range" min="1" max="64" step="1" value="${st.beam.width}" data-style="beamWidth"></label>
-          <label class="ctl">${SLIDERS.beamHeight(st)} <input type="range" min="5" max="1024" step="5" value="${st.beam.height}" data-style="beamHeight"></label>` : ''}
+          <label class="ctl">${SLIDERS.beamWidth(st)} <input type="range" min="${BEAM_LIMITS.width[0]}" max="${BEAM_LIMITS.width[1]}" step="1" value="${st.beam.width}" data-style="beamWidth"></label>
+          <label class="ctl">${SLIDERS.beamHeight(st)} <input type="range" min="${BEAM_LIMITS.height[0]}" max="${BEAM_LIMITS.height[1]}" step="5" value="${st.beam.height}" data-style="beamHeight"></label>` : ''}
         </div>`;
 }
 

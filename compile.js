@@ -1,6 +1,6 @@
 // Turns builder settings into a Pyre Loot Filter filter.json (schema v3, first matching rule wins),
 // and evaluates items against it the way the plugin does, for the simulator.
-import { TIERS, LEVELS, THEMES, VANILLA, BEAMS, TIER_BEAMS } from './catalog.js';
+import { TIERS, LEVELS, THEMES, VANILLA, BEAMS, TIER_BEAMS, BEAM_LIMITS } from './catalog.js';
 
 const MAX_VALUES = 64; // Pyre rejects condition arrays longer than this
 export const STYLED = ['S', 'A', 'N', 'B', 'SHOW'];
@@ -108,6 +108,13 @@ export function labelProblem(v) {
 }
 export const labelName = v => (labelProblem(v) ? '' : String(v ?? '').replace(/\r/g, '').trim().split('\n').map(l => l.trim()).join('\n'));
 
+// A beam width or height the plugin accepts: rounded into BEAM_LIMITS, or the Notable size when not a number.
+export const beamSize = (axis, v, fallback = TIER_BEAMS.N[axis]) => {
+  const [lo, hi] = BEAM_LIMITS[axis];
+  const n = typeof v === 'string' && v.trim() ? Number(v) : v; // hand-edited settings may hold "20"
+  return Number.isFinite(n) ? Math.min(hi, Math.max(lo, Math.round(n))) : fallback;
+};
+
 export function rgba(hex, alpha = 1) {
   const n = parseInt(hex.slice(1), 16);
   return `RGBA(${n >> 16}, ${(n >> 8) & 255}, ${n & 255}, ${alpha})`;
@@ -124,7 +131,7 @@ function decorate(block, style) {
   if (style.icon) {
     block.minimapIcon = { shape: style.icon.shape, borderColor: rgba(style.icon.border), fillColor: rgba(style.icon.fill), size: style.icon.size };
   }
-  if (style.beam) block.lightBeam = { color: rgba(style.beam.color), width: style.beam.width, height: style.beam.height };
+  if (style.beam) block.lightBeam = { color: rgba(style.beam.color), width: beamSize('width', style.beam.width), height: beamSize('height', style.beam.height) };
   return block;
 }
 
