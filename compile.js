@@ -142,8 +142,7 @@ function emit(rules, tier, ruleName, conditions, state, styles, look = null, tin
   if (kinds.length < 2) return rules.push(rule(tier, ruleName, conditions, styles(kinds[0]), look, tintOf(kinds[0]), beamOf(kinds[0])));
   const edited = kinds.filter(k => Object.keys(state.rarityEdits?.[k]?.[tier] ?? {}).length);
   const merged = merge(styles()[tier], look ?? {});
-  const beams = merged.beam?.color === 'item' && new Set(kinds.map(beamOf)).size > 1;
-  if (!edited.length && !beams && !['text', 'border', 'background'].some(key => merged[key] in SHADE)) {
+  if (!edited.length && !['text', 'border', 'background'].some(key => merged[key] in SHADE)) {
     return rules.push(rule(tier, ruleName, conditions, styles(kinds[0]), look, tint, beamOf(kinds[0])));
   }
   for (const k of kinds) {

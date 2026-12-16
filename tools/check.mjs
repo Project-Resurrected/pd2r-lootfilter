@@ -80,6 +80,8 @@ const plainBeams = compile(catalog, { ...base, level: 3 });
 assert.equal(beamOf(plainBeams, 'Runes: Chase').color, 'RGBA(255, 140, 0, 1)');
 assert.equal(beamOf(plainBeams, 'Maps: Notable · own look').color, 'RGBA(190, 90, 255, 1)');
 assert.equal(beamOf(plainBeams, 'Charms, jewels & jewelry: Torches').color, 'RGBA(255, 200, 40, 1)');
+// Beams alone never split a rule: FilterBlade themes keep one skill-gear rule for magic, rare and crafted.
+assert.equal(compile(catalog, { ...base, level: 0, theme: 'fb-classic' }).rules.filter(r => r.show?.ruleName === 'Identified skill gear: +2 to all skills').length, 1);
 // Beam edits: a tier off, a row's own colour and size, an item's own colour; and picks beam like their row.
 const edited = compile(catalog, { ...base, level: 3, styleEdits: { S: { beam: null }, B: { beam: { color: '#102030', width: 2, height: 50 } } },
   rowLooks: { 'runes-high': { beam: { color: '#00ff00', width: 30, height: 1024 } } },
