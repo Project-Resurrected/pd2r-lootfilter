@@ -112,7 +112,7 @@ function cleanEdit(r) {
   if ('beam' in r) {
     const size = (v, d) => Math.min(1024, Math.max(1, Math.round(v) || d));
     e.beam = r.beam && typeof r.beam === 'object'
-      ? { color: r.beam.color === 'item' ? 'item' : hex(r.beam.color) || 'item', width: size(r.beam.width, 4), height: size(r.beam.height, 100) }
+      ? { color: r.beam.color === 'item' ? 'item' : hex(r.beam.color) || 'item', width: size(r.beam.width, 39), height: size(r.beam.height, 330) }
       : null;
   }
   return e;
@@ -487,7 +487,7 @@ function controlsHtml(id, st, name) {
             <input type="color" value="${st.beam.color === 'item' ? '#ffffff' : st.beam.color}" data-style="beamColor" ${st.beam.color === 'item' ? 'disabled' : ''} aria-label="Beam colour">
             <label class="inline"><input type="checkbox" data-style="beamItem" ${st.beam.color === 'item' ? 'checked' : ''}> Use item colour</label></span></div>
           <label class="ctl">${SLIDERS.beamWidth(st)} <input type="range" min="1" max="64" step="1" value="${st.beam.width}" data-style="beamWidth"></label>
-          <label class="ctl">${SLIDERS.beamHeight(st)} <input type="range" min="10" max="1024" step="10" value="${st.beam.height}" data-style="beamHeight"></label>` : ''}
+          <label class="ctl">${SLIDERS.beamHeight(st)} <input type="range" min="5" max="1024" step="5" value="${st.beam.height}" data-style="beamHeight"></label>` : ''}
         </div>`;
 }
 
@@ -523,7 +523,7 @@ function editStyle(el, live = false) {
   else if (key === 'size') e.icon = { ...icon(), size: Number(el.value) };
   else if (key === 'fill') e.icon = { ...icon(), fill: el.value };
   else if (key === 'iconBorder') e.icon = { ...icon(), border: el.value };
-  else if (key === 'beam') e.beam = el.checked ? { color: 'item', width: 4, height: 100, ...cur.beam } : null;
+  else if (key === 'beam') e.beam = el.checked ? { color: 'item', width: 39, height: 330, ...cur.beam } : null;
   else if (key === 'beamItem') e.beam = { ...cur.beam, color: el.checked ? 'item' : '#ffffff' };
   else if (key === 'beamColor') e.beam = { ...cur.beam, color: el.value };
   else if (key === 'beamWidth') e.beam = { ...cur.beam, width: Number(el.value) };

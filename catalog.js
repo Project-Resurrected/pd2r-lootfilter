@@ -351,7 +351,7 @@ export const VANILLA = { unique: '#c7b377', set: '#1eff00', rare: '#ffff64', mag
 // Light beams, as in the shipped PD2R presets: a beam colour per rarity kind (compile.js KINDS), or the category's
 // own `beam`, else the item's game colour. Every theme beams Chase, High Value and Notable drops by tier.
 export const BEAMS = { unique: '#ffc828', set: '#1eff00', rare: '#ffff64', crafted: '#ffff64', magic: '#6e6eff', base: '#ffffff' };
-export const TIER_BEAMS = { S: { color: 'item', width: 12, height: 300 }, A: { color: 'item', width: 8, height: 180 }, N: { color: 'item', width: 4, height: 100 } };
+export const TIER_BEAMS = { S: { color: 'item', width: 63, height: 610 }, A: { color: 'item', width: 51, height: 455 }, N: { color: 'item', width: 39, height: 330 } };
 
 // Colour presets for Looks & sounds. A theme colour of 'item' is the item's own game colour and 'deep' a darker
 // shade of it (compile.js paint). The Resurrected themes are built on those; the FilterBlade styles use the
