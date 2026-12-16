@@ -351,6 +351,8 @@ export const VANILLA = { unique: '#c7b377', set: '#1eff00', rare: '#ffff64', mag
 // Light beams, as in the shipped PD2R presets: a beam colour per rarity kind (compile.js KINDS), or the category's
 // own `beam`, else the item's game colour. Every theme beams Chase, High Value and Notable drops by tier.
 export const BEAMS = { unique: '#ffc828', set: '#1eff00', rare: '#ffff64', crafted: '#ffff64', magic: '#6e6eff', base: '#ffffff' };
+// The shipped loot-filter.dll refuses the whole filter for a beam outside these sizes (each inclusive).
+export const BEAM_LIMITS = { width: [2, 128], height: [10, 2160] };
 export const TIER_BEAMS = { S: { color: 'item', width: 63, height: 610 }, A: { color: 'item', width: 51, height: 455 }, N: { color: 'item', width: 39, height: 330 } };
 
 // Colour presets for Looks & sounds. A theme colour of 'item' is the item's own game colour and 'deep' a darker

@@ -2,8 +2,8 @@
 // Run: node tools/check.mjs
 import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
-import { buildCatalog, upgradeLevel, upgradeRows, LEVELS, THEMES } from '../catalog.js';
-import { compile, presetTier, evaluate, itemKey, labelName, labelProblem } from '../compile.js';
+import { buildCatalog, upgradeLevel, upgradeRows, LEVELS, THEMES, BEAM_LIMITS } from '../catalog.js';
+import { compile, presetTier, evaluate, itemKey, labelName, labelProblem, beamSize } from '../compile.js';
 
 const data = JSON.parse(readFileSync(new URL('../data/pd2r-items.json', import.meta.url), 'utf8'));
 const catalog = buildCatalog(data);
@@ -46,12 +46,12 @@ function validate(filter) {
       assert(block.minimapIcon.size >= 4 && block.minimapIcon.size <= 128);
       assert.match(block.minimapIcon.fillColor, RGBA);
     }
-    // The in-house plugin's beam (d2r-tools loot-filter profile.cpp, view.cpp): RGBA colour, sizes 1 to 1024.
+    // The shipped loot-filter.dll's beam: RGBA colour, width and height within BEAM_LIMITS.
     if (block.lightBeam) {
       assert.equal(keys[0], 'show', `${block.ruleName}: beam on a hidden drop`);
       const [r, g, b] = block.lightBeam.color.match(RGBA_PARTS)?.slice(1).map(Number) ?? [];
       assert([r, g, b].every(n => n <= 255), `${block.ruleName}: beam colour ${block.lightBeam.color}`);
-      for (const k of ['width', 'height']) assert(Number.isInteger(block.lightBeam[k]) && block.lightBeam[k] >= 1 && block.lightBeam[k] <= 1024, `${block.ruleName}: beam ${k}`);
+      for (const k of ['width', 'height']) assert(Number.isInteger(block.lightBeam[k]) && block.lightBeam[k] >= BEAM_LIMITS[k][0] && block.lightBeam[k] <= BEAM_LIMITS[k][1], `${block.ruleName}: beam ${k}`);
     }
   }
 }
@@ -349,6 +349,24 @@ delete unsigned.builder.fingerprint;
 assert.equal(reopen(unsigned).kept, manual.rules.length);
 assert.equal(reopen(unsigned, catalog, () => true).settings.level, 4);
 for (const version of [1, 2]) assert.throws(() => reopen({ ...generated, version }));
+
+// Beam sizes: values inside the plugin's limits stay as they are, others clamp to the nearest limit, non-numbers take the Notable size.
+for (const [axis, v, want] of [['width', 1, 2], ['width', 2, 2], ['width', 2.4, 2], ['width', 128, 128], ['width', 129, 128], ['width', -5, 2],
+  ['height', 5, 10], ['height', 10, 10], ['height', 2160, 2160], ['height', 2161, 2160], ['width', '20', 39], ['height', null, 330], ['height', NaN, 330]]) {
+  assert.equal(beamSize(axis, v), want, `${axis} ${v}`);
+}
+// Edges written to settings export at those sizes and reopen with the same settings; out-of-range settings still export valid beams.
+const edges = { ...base, level: 3, styleEdits: { S: { beam: { color: 'item', width: 2, height: 10 } }, A: { beam: { color: '#123456', width: 128, height: 2160 } } } };
+const edgeFile = exportFilter(compile(catalog, edges), edges);
+validate(edgeFile);
+assert.deepEqual(beamOf(edgeFile, 'Runes: Chase'), { color: 'RGBA(255, 140, 0, 1)', width: 2, height: 10 });
+assert.deepEqual(beamOf(edgeFile, 'Runes: High Value'), { color: 'RGBA(18, 52, 86, 1)', width: 128, height: 2160 });
+const edgeBack = reopen(edgeFile);
+assert(edgeBack.linked);
+assert.deepEqual(edgeBack.settings.styleEdits, edges.styleEdits);
+const wild = compile(catalog, { ...base, level: 3, styleEdits: { S: { beam: { color: 'item', width: 1, height: 5 } }, A: { beam: { color: 'item', width: 500, height: 9999 } } } });
+validate(wild);
+assert.deepEqual([beamOf(wild, 'Runes: Chase').width, beamOf(wild, 'Runes: Chase').height, beamOf(wild, 'Runes: High Value').width, beamOf(wild, 'Runes: High Value').height], [2, 10, 128, 2160]);
 // The shipped presets carry beams under their beamless fingerprint (PD2R #3465): unchanged builder output still links.
 const beamless = f => ({ ...f, rules: f.rules.map(r => Object.fromEntries(Object.entries(r).map(([a, { lightBeam, ...b }]) => [a, b]))) });
 const { builder: _, ...plain } = generated;
