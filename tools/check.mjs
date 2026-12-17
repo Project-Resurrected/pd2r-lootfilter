@@ -10,7 +10,7 @@ const catalog = buildCatalog(data);
 const known = code => code in data.misc || code in data.bases;
 const SHAPES = ['circle', 'square', 'diamond', 'triangle', 'triangleDown', 'star', 'spark', 'kite', 'hexagon', 'cross', 'chevron', 'bullseye'];
 const CONDITIONS = new Set(['code', 'baseName', 'itemType', 'tier', 'rarity', 'quantity', 'itemLevel', 'sockets', 'ethereal', 'identified', 'sellPrice', 'stats']);
-const BLOCK = new Set(['ruleName', 'conditions', 'continue', 'name', 'tooltip', 'dropSound', 'minimapIcon', 'lightBeam']);
+const BLOCK = new Set(['ruleName', 'conditions', 'continue', 'name', 'tooltip', 'dropSound', 'minimapIcon', 'lightBeam', 'lightGlow']);
 const RGBA = /^RGBA\(\d{1,3}, \d{1,3}, \d{1,3}, (0|1|0?\.\d+)\)$/;
 const RGBA_PARTS = /^RGBA\((\d{1,3}), (\d{1,3}), (\d{1,3}), (0|1|0?\.\d+)\)$/;
 const list = v => (Array.isArray(v) ? v : [v]);
@@ -47,6 +47,15 @@ function validate(filter) {
       assert.match(block.minimapIcon.fillColor, RGBA);
     }
     // The shipped loot-filter.dll's beam: RGBA colour, width and height within BEAM_LIMITS.
+    if ('lightGlow' in block) {
+      assert.equal(keys[0], 'show');
+      const glow = block.lightGlow;
+      assert.equal(typeof glow.enabled, 'boolean');
+      if (glow.enabled) {
+        const [r, g, b, a] = glow.color.match(RGBA_PARTS)?.slice(1).map(Number) ?? [];
+        assert([r, g, b].every(n => n <= 255) && a >= 0 && a <= 1);
+      } else assert.deepEqual(glow, { enabled: false });
+    }
     if (block.lightBeam) {
       assert.equal(keys[0], 'show', `${block.ruleName}: beam on a hidden drop`);
       const [r, g, b] = block.lightBeam.color.match(RGBA_PARTS)?.slice(1).map(Number) ?? [];
@@ -71,6 +80,7 @@ const beamSizes = { 24: [63, 610], 18: [51, 455], 10: [39, 330] };
 const beamOf = (filter, name) => filter.rules.map(r => r.show).find(b => b?.ruleName === name)?.lightBeam;
 for (let level = 0; level < LEVELS.length; level++) {
   for (const r of compile(catalog, { ...base, level }).rules) {
+    assert(!('lightGlow' in (r.show ?? r.hide)));
     const block = r.show ?? r.hide, size = beamSizes[block.minimapIcon?.size];
     if (r.show && size) assert.deepEqual([block.lightBeam.width, block.lightBeam.height], size, block.ruleName);
     else assert.equal(block.lightBeam, undefined, block.ruleName);
@@ -349,6 +359,35 @@ delete unsigned.builder.fingerprint;
 assert.equal(reopen(unsigned).kept, manual.rules.length);
 assert.equal(reopen(unsigned, catalog, () => true).settings.level, 4);
 for (const version of [1, 2]) assert.throws(() => reopen({ ...generated, version }));
+
+// Independent lighting on personal picks, including explicit off and alpha zero.
+for (const beam of [false, true]) for (const enabled of [false, true]) {
+  const effects = { beam: beam ? { color: '#abcdef', width: 39, height: 330 } : null,
+    glow: { enabled, color: beam ? '#ffffff' : '#000000', alpha: beam ? 0 : 0.35 } };
+  const profile = { ...settings, picks: [{ code: 'r30', tier: 'S', effects }] };
+  const file = exportFilter(compile(catalog, profile), profile);
+  validate(file);
+  const rule = sim(file, { code: 'r30' }).rule;
+  assert.equal(!!rule.lightBeam, beam);
+  assert.deepEqual(rule.lightGlow, enabled ? { enabled, color: beam ? 'RGBA(255, 255, 255, 0)' : 'RGBA(0, 0, 0, 0.35)' } : { enabled });
+  const copy = reopen(file);
+  assert(copy.linked);
+  assert.deepEqual(copy.settings, profile);
+  assert.deepEqual(compile(catalog, copy.settings).rules, file.rules);
+}
+const blue = { enabled: true, color: '#2364ff', alpha: 1 };
+const lit = { ...settings, level: 3, styleEdits: { S: { glow: blue } },
+  rowLooks: { 'runes-high': { beam: null, glow: { enabled: false } } },
+  itemLooks: { r30: { glow: blue } } };
+const litFile = exportFilter(compile(catalog, lit), lit);
+validate(litFile);
+assert.deepEqual(sim(litFile, { code: 'r30' }).rule.lightGlow, { enabled: true, color: 'RGBA(35, 100, 255, 1)' });
+assert.equal(sim(litFile, { code: 'r30' }).rule.lightBeam, undefined);
+assert.deepEqual(sim(litFile, { code: 'r31' }).rule.lightGlow, { enabled: false });
+assert.deepEqual(reopen(litFile).settings, lit);
+const changedGlow = structuredClone(litFile);
+sim(changedGlow, { code: 'r30' }).rule.lightGlow.color = 'RGBA(0, 0, 0, 1)';
+assert.deepEqual(reopen(changedGlow).settings.imported.rules, changedGlow.rules);
 
 // Beam sizes: values inside the plugin's limits stay as they are, others clamp to the nearest limit, non-numbers take the Notable size.
 for (const [axis, v, want] of [['width', 1, 2], ['width', 2, 2], ['width', 2.4, 2], ['width', 128, 128], ['width', 129, 128], ['width', -5, 2],

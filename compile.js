@@ -120,6 +120,20 @@ export function rgba(hex, alpha = 1) {
   return `RGBA(${n >> 16}, ${(n >> 8) & 255}, ${n & 255}, ${alpha})`;
 }
 
+// Missing glow retains the plugin's warm, beam-dependent default.
+export function cleanGlow(g) {
+  if (typeof g?.enabled !== 'boolean') return undefined;
+  const color = typeof g.color === 'string' && /^#[0-9a-f]{6}$/i.test(g.color) ? g.color.toLowerCase() : '#ffca75';
+  const alpha = Number.isFinite(g.alpha) ? Math.max(0, Math.min(1, g.alpha)) : 1;
+  return { enabled: g.enabled, color, alpha };
+}
+
+export function lightGlow(g) {
+  const glow = cleanGlow(g);
+  if (!glow) return undefined;
+  return glow.enabled ? { enabled: true, color: rgba(glow.color, glow.alpha) } : { enabled: false };
+}
+
 function decorate(block, style) {
   const tooltip = {};
   if (style.text) tooltip.textColor = rgba(style.text);
@@ -132,6 +146,8 @@ function decorate(block, style) {
     block.minimapIcon = { shape: style.icon.shape, borderColor: rgba(style.icon.border), fillColor: rgba(style.icon.fill), size: style.icon.size };
   }
   if (style.beam) block.lightBeam = { color: rgba(style.beam.color), width: beamSize('width', style.beam.width), height: beamSize('height', style.beam.height) };
+  const glow = lightGlow(style.glow);
+  if (glow) block.lightGlow = glow;
   return block;
 }
 
@@ -188,7 +204,7 @@ export function compile(catalog, state) {
   const tierName = id => TIERS.find(t => t.id === id).name;
 
   for (const pick of state.picks) {
-    emit(rules, pick.tier, `My pick: ${pick.label}`, pickConditions(pick), state, styles, null, pickTint(catalog, pick), pickBeam(catalog, pick));
+    emit(rules, pick.tier, `My pick: ${pick.label}`, pickConditions(pick), state, styles, pick.effects, pickTint(catalog, pick), pickBeam(catalog, pick));
   }
   // Rules kept from a filter the builder did not make, exactly as they were.
   rules.push(...(state.imported?.rules ?? []));

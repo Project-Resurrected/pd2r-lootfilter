@@ -39,8 +39,8 @@ function legacyCatalog(catalog) {
   }));
 }
 
-const beamless = filter => ({ ...filter, rules: filter.rules.map(r =>
-  Object.fromEntries(Object.entries(r).map(([action, { lightBeam, ...block }]) => [action, block]))) });
+const withoutLighting = filter => ({ ...filter, rules: filter.rules.map(r =>
+  Object.fromEntries(Object.entries(r).map(([action, { lightBeam, lightGlow, ...block }]) => [action, block]))) });
 
 export function importFilter(json, filename, catalog, sanitize, chooseSettings) {
   const { builder, ...actual } = json ?? {};
@@ -64,7 +64,7 @@ export function importFilter(json, filename, catalog, sanitize, chooseSettings) 
           canonical(portable) === canonical(builder.settings)) return { settings, linked: true };
     } else {
       // Unsigned files predate light beams.
-      if ([catalog, legacyCatalog(catalog)].some(c => equal(beamless(compile(c, settings))))) return { settings, linked: true };
+      if ([catalog, legacyCatalog(catalog)].some(c => equal(withoutLighting(compile(c, settings))))) return { settings, linked: true };
       if (chooseSettings()) return { settings: { ...settings, extra }, linked: false };
     }
   }
