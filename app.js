@@ -621,6 +621,7 @@ function importedHtml() {
 const pickStyle = p => merge(kindStyles(kindsOf(p)[0])[p.tier], p.effects);
 function pickLabel(p) {
   const text = (p.ethereal ? 'Ethereal ' : '') + p.label + (p.sockets ? ` [${p.sockets}+]` : '');
+  if (p.tier === 'HIDE') return dropLabel(text, null, p.tier);
   return dropLabel(text, pickTint(catalog, p) ?? (p.ethereal || p.sockets ? 'gray' : 'normal'), p.tier, { [p.tier]: pickStyle(p) }, pickBeam(catalog, p));
 }
 

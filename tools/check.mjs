@@ -360,6 +360,19 @@ assert.equal(reopen(unsigned).kept, manual.rules.length);
 assert.equal(reopen(unsigned, catalog, () => true).settings.level, 4);
 for (const version of [1, 2]) assert.throws(() => reopen({ ...generated, version }));
 
+// Hidden picks must keep their lighting overrides for a later change back to Show.
+for (const effects of [undefined, { glow: { enabled: true, color: '#2364ff', alpha: 0.6 } }]) {
+  const pick = { code: 'r30', tier: 'S', ...(effects && { effects }) };
+  const profile = { ...settings, picks: [pick] };
+  const shown = compile(catalog, profile).rules[0];
+  pick.tier = 'HIDE';
+  const hidden = compile(catalog, profile);
+  assert(hidden.rules[0].hide);
+  const restored = reopen(exportFilter(hidden, profile)).settings;
+  restored.picks[0].tier = 'S';
+  assert.deepEqual(compile(catalog, restored).rules[0], shown);
+}
+
 // Independent lighting on personal picks, including explicit off and alpha zero.
 for (const beam of [false, true]) for (const enabled of [false, true]) {
   const effects = { beam: beam ? { color: '#abcdef', width: 39, height: 330 } : null,
