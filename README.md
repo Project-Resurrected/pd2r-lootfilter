@@ -1,6 +1,6 @@
 # Loot Filter Builder
 
-A buildless web app that makes a loot filter for **Project Diablo 2: Resurrected**: pick a strictness and colour theme, adjust any row or item, test it on random loot, and download `filter.json` for the mod's own loot filter plugin (`loot-filter.dll`), which reads the [Pyre Loot Filter](https://github.com/Pyre-Flies/D2R-Mods/blob/main/plugins/pyre-lootfilter/README.md) schema v3 and adds light beams. In Chrome, Edge or Opera, **Connect game folder** saves straight into the game, which reloads the filter while it runs.
+A buildless web app that makes a loot filter for **Project Diablo 2: Resurrected**: pick a strictness and colour theme, adjust any row or item, test it on random loot, and download `filter.json` for the mod's own loot filter plugin (`loot-filter.dll`), which reads the [Pyre Loot Filter](https://github.com/Pyre-Flies/D2R-Mods/blob/main/plugins/pyre-lootfilter/README.md) schema v3 and adds light beams and circular glows. In Chrome, Edge or Opera, **Connect game folder** saves straight into the game, which reloads the filter while it runs.
 
 ## Hosting
 
@@ -36,6 +36,7 @@ The first regenerates the item data from the mod tables, the second checks the c
 - Each preset keeps +3 selected skills and Amazon attack tabs. +2 gets quieter. From Ultra strict, nonethereal +2 lookalikes hide and ethereal ones follow the base rules. Paladin shields with 25 or more all resistances stay highlighted. Four-socket ethereal elite spears and polearms stay highlighted for Infinity and Insight. Four-socket Flails for Heart of the Oak drop out at Ultra strict.
 - Open schema v3 files only, including catch-all rules without conditions. Pyre also reads v1 and v2, but their flat rule format cannot be opened here. Files exceeding 2,900 kept rules or with unsupported builder metadata are refused.
 - Chase, High Value and Notable drops get a light beam like the shipped PD2R presets: 63×610, 51×455 and 39×330, coloured by rarity or category. Each tier, rarity, row and item can turn its beam off or set its colour, width (2 to 128) and height (10 to 2,160), the sizes the plugin accepts. Only the mod's plugin draws beams.
+- In **Looks & sounds**, a row or item's own look, or **My picks > Beam and circular glow**, set **Circular glow** to **On** for a custom colour and opacity, or **Off** to suppress it even with a beam. Turn off the beam for a glow alone. **Inherit** follows the parent look. With no override the game adds a warm glow only to configured beams. The line and coloured dot in the editor and simulator indicate configured effects. In-game visibility depends on plugin support and game settings.
 - New exports carry a fingerprint of the filter and settings. An unchanged export reopens with editable settings even after catalog updates. A hand edit reopens as kept rules in a separate copy. The previous seven presets and personalized exports are checked against their original rows. For ambiguous older files, choose whether to rebuild from settings or retain the exact rules. Both choices leave the source unlinked.
 
 ## Credits
