@@ -381,6 +381,7 @@ for (const beam of [false, true]) for (const enabled of [false, true]) {
   const file = exportFilter(compile(catalog, profile), profile);
   validate(file);
   const rule = sim(file, { code: 'r30' }).rule;
+  assert.equal(rule.ruleName, 'My pick: r30');
   assert.equal(!!rule.lightBeam, beam);
   assert.deepEqual(rule.lightGlow, enabled ? { enabled, color: beam ? 'RGBA(255, 255, 255, 0)' : 'RGBA(0, 0, 0, 0.35)' } : { enabled });
   const copy = reopen(file);

@@ -204,7 +204,7 @@ export function compile(catalog, state) {
   const tierName = id => TIERS.find(t => t.id === id).name;
 
   for (const pick of state.picks) {
-    emit(rules, pick.tier, `My pick: ${pick.label}`, pickConditions(pick), state, styles, pick.effects, pickTint(catalog, pick), pickBeam(catalog, pick));
+    emit(rules, pick.tier, `My pick: ${pick.label || pick.code}`, pickConditions(pick), state, styles, pick.effects, pickTint(catalog, pick), pickBeam(catalog, pick));
   }
   // Rules kept from a filter the builder did not make, exactly as they were.
   rules.push(...(state.imported?.rules ?? []));
