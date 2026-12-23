@@ -1,7 +1,7 @@
 import { TIERS, LEVELS, THEMES, VANILLA, BEAMS, BEAM_LIMITS, buildCatalog, upgradeLevel, upgradeRows } from './catalog.js';
 import { visibleBase, BASE_RARITY, KINDS, STYLED, alsoOf, baseOpts, compile, effectiveStyles, entryLook, evaluate, goldOf, labelName, labelProblem, matches, merge, itemKey, itemTierOf, paint, pickTint, pickBeam, kindsOf, beamSize, cleanGlow, lightGlow, presetTier, tierOf } from './compile.js';
 import * as checks from './conditions.js';
-import { exportFilter, importFilter } from './filter-file.js';
+import { exportFilter, importFilter, takeMoved, unpackLink } from './filter-file.js';
 import * as game from './game-folder.js';
 
 const STORE = 'pd2r-filter-builder';
@@ -135,11 +135,12 @@ function cleanRule(r) {
 }
 
 function loadState() {
-  const m = location.hash.match(/^#f=(.+)$/);
+  const m = location.hash.match(/[#&]f=([^&]+)/);
   let saved = null;
   try { saved = localStorage.getItem(STORE); } catch { /* storage blocked */ }
+  saved = takeMoved(location.hash, saved, JSON.stringify(defaults()), sanitize);
   if (m && (!saved || confirm('Open the shared filter? It replaces the filter saved in this browser.'))) {
-    try { return sanitize(JSON.parse(decodeURIComponent(escape(atob(m[1]))))); }
+    try { return sanitize(JSON.parse(unpackLink(m[1]))); }
     catch { alert('Invalid shared filter. Your saved filter was kept.'); }
   }
   try { return sanitize(JSON.parse(saved)); } catch { return defaults(); }

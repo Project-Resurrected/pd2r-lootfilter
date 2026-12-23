@@ -42,6 +42,21 @@ function legacyCatalog(catalog) {
 const withoutLighting = filter => ({ ...filter, rules: filter.rules.map(r =>
   Object.fromEntries(Object.entries(r).map(([action, { lightBeam, lightGlow, ...block }]) => [action, block]))) });
 
+// Links carry settings as base64 (standard or URL-safe) of UTF-8 JSON.
+export const unpackLink = b64 => decodeURIComponent(escape(atob(b64.replace(/-/g, '+').replace(/_/g, '/'))));
+
+// The old address hands its saved settings over in the link. Take them only when nothing but the
+// `untouched` defaults is saved here. Anyone can write such a link, so `check` must accept it first.
+export function takeMoved(hash, saved, untouched, check) {
+  const moved = hash.match(/[#&]moved=([^&]+)/)?.[1];
+  if (!moved || (saved && saved !== untouched)) return saved;
+  try {
+    const text = unpackLink(moved);
+    check(JSON.parse(text));
+    return text;
+  } catch { return saved; }
+}
+
 export function importFilter(json, filename, catalog, sanitize, chooseSettings) {
   const { builder, ...actual } = json ?? {};
   const { version, rules, name, ...extra } = actual;

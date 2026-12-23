@@ -87,7 +87,7 @@ tabs = {8 * i + j: r["class"] + " - " + modifiers[r[f"StrSkillTab{j+1}"]].split(
 commit = subprocess.run(["git", "-C", str(repo), "rev-parse", "--short", "HEAD"],
                         capture_output=True, text=True).stdout.strip()
 result = {
-    "source": {"repo": "synpoox/pd2-resurrected", "commit": commit},
+    "source": {"repo": "Project-Resurrected/pd2-resurrected", "commit": commit},
     "classes": [r["class"] for r in classes],
     "tabs": tabs,
     "skills": skills,

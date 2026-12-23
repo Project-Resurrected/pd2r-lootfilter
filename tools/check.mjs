@@ -284,7 +284,7 @@ for (const [stat, layer] of [[107, 84], [83, 0], [188, 48]]) {
 // Exercise the same compiler, file codec and condition controls as the page.
 import { append, readTest, validate as validateTest } from '../conditions.js';
 import { matches } from '../compile.js';
-import { exportFilter, importFilter } from '../filter-file.js';
+import { exportFilter, importFilter, takeMoved } from '../filter-file.js';
 
 function read(kind, id, value, layer = '') {
   const controls = { kind, id, value, layer, op: 'gte' };
@@ -433,6 +433,14 @@ assert.equal(reopen(staleEdit).kept, stale.rules.length);
 const legacy = beamless(structuredClone(generated));
 delete legacy.builder.fingerprint;
 assert(reopen(legacy).linked);
+
+// A link from the old address fills an empty or untouched browser, and never replaces a saved filter or takes bad data.
+const movedJson = JSON.stringify({ v: 2, name: 'Zoë 符文 ??>>' }), link = `#moved=${Buffer.from(movedJson).toString('base64url')}`;
+const okay = raw => assert.equal(raw.v, 2);
+assert.equal(takeMoved(link, null, '{}', okay), movedJson);
+assert.equal(takeMoved(`${link}&f=abc`, '{}', '{}', okay), movedJson);
+assert.equal(takeMoved(link, '{"mine":1}', '{}', okay), '{"mine":1}');
+for (const bad of ['', '#f=abc', '#moved=', '#moved=%%%', '#moved=bm90IGpzb24', '#moved=e30']) assert.equal(takeMoved(bad, null, '{}', okay), null, bad);
 
 // Worst case the app allows (200 picks, 2900 kept rules, every rarity and every item looked) stays under Pyre's 4096 rules.
 const allKinds = Object.fromEntries(['unique', 'set', 'rare', 'crafted', 'magic', 'base'].map(k => [k, Object.fromEntries(['S', 'A', 'N', 'B', 'SHOW'].map(t => [t, { sound: 'Filter01' }]))]));

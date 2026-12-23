@@ -4,7 +4,7 @@ A buildless web app that makes a loot filter for **Project Diablo 2: Resurrected
 
 ## Hosting
 
-Live at https://synpoox.github.io/pd2r-lootfilter/. Nothing deploys on push: run the `GitHub Pages` workflow by hand (Actions → Run workflow). Settings stay in the visitor's browser and in share links.
+Live at https://project-resurrected.github.io/pd2r-lootfilter/. Nothing deploys on push: run the `GitHub Pages` workflow by hand (Actions → Run workflow). Settings stay in the visitor's browser and in share links. The old address, `synpoox.github.io/pd2r-lootfilter/`, passes a visitor's saved settings on in a `#moved=` link, which is used only when nothing is saved here yet.
 
 ## Development
 
@@ -44,4 +44,4 @@ The first regenerates the item data from the mod tables, the second checks the c
 - Strictness levels follow [HiimFilter](https://github.com/Maaaaaarrk/HiimFilter-PD2-Filter)'s standard filter; the unique and set star ratings are copied from its `builderfilter/data/unique-set-tiers.json`. Ratings and gold amounts are snapshots.
 - FilterBlade style themes use the tier label colours of [NeverSink's filter styles](https://github.com/NeverSinkDev/NeverSink-Filter) (MIT).
 - The idea follows the [D2R Reimagined filter builder](https://www.d2r-reimagined.com/loot-filterv2) and [FilterBlade](https://www.filterblade.xyz/); no code from either is used.
-- Item data comes from [pd2-resurrected](https://github.com/synpoox/pd2-resurrected).
+- Item data comes from [pd2-resurrected](https://github.com/Project-Resurrected/pd2-resurrected).
