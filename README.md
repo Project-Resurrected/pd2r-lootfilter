@@ -1,10 +1,12 @@
-# Loot Filter Builder
+# Loot Filter Builder (retired)
+
+> **This standalone builder is retired. Use the [integrated Loot Filter Builder](https://projectd2r.com/loot-filter/) instead.** The original source is retained here for reference; saved browser filters are not migrated.
 
 A buildless web app that makes a loot filter for **Project Diablo 2: Resurrected**: pick a strictness and colour theme, adjust any row or item, test it on random loot, and download `filter.json` for the mod's own loot filter plugin (`loot-filter.dll`), which reads the [Pyre Loot Filter](https://github.com/Pyre-Flies/D2R-Mods/blob/main/plugins/pyre-lootfilter/README.md) schema v3 and adds light beams and circular glows. In Chrome, Edge or Opera, **Connect game folder** saves straight into the game, which reloads the filter while it runs.
 
 ## Hosting
 
-Live at https://project-resurrected.github.io/pd2r-lootfilter/. Nothing deploys on push: run the `GitHub Pages` workflow by hand (Actions → Run workflow). Settings stay in the visitor's browser and in share links. The old address, `synpoox.github.io/pd2r-lootfilter/`, passes a visitor's saved settings on in a `#moved=` link, which is used only when nothing is saved here yet.
+The legacy GitHub Pages site now redirects to https://projectd2r.com/loot-filter/. The manual Pages workflow publishes only the redirect documents.
 
 ## Development
 
